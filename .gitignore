@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/roboflow/
+*.zip
+data/datasets_clean/
+
+runs/
+*.pt
+train_log.txt
