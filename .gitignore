@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Candle project: large / generated files (do not commit) ---
+/runs/
+/weights/
+*.pt
