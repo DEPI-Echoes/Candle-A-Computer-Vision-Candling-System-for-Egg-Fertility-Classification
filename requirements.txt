@@ -1,1 +1,4 @@
-
+# Pinned so every teammate gets the same Ultralytics (YOLO11 config verified present in this release).
+# torch / torchvision are intentionally NOT pinned: Colab ships its own CUDA build and
+# Ultralytics pulls a compatible torch on other machines. Add new libraries with pinned versions.
+ultralytics==8.4.215
