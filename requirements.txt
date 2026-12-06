@@ -1,4 +1,11 @@
-# Pinned so every teammate gets the same Ultralytics (YOLO11 config verified present in this release).
-# torch / torchvision are intentionally NOT pinned: Colab ships its own CUDA build and
-# Ultralytics pulls a compatible torch on other machines. Add new libraries with pinned versions.
-ultralytics==8.4.215
+# Web app (install this first - enough to run the UI + API in mock mode)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic>=2.7
+streamlit>=1.40
+requests>=2.32
+pillow>=10.3
+numpy>=1.26
+opencv-python-headless>=4.9
+python-dotenv>=1.0
