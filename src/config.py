@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 RUNS_DIR = ROOT / "runs"
 DATA_YAML = DATA_DIR / "datasets_clean" / "data.yaml"
-CLASS_NAMES = ["Fertile", "Infertile"]  
+CLASS_NAMES = [ "Infertile","Fertile"]  
 # CNN classifiers
 CLASSIFIER_NAMES = ["mobilenet_v2", "squeezenet", "shufflenet"]
 
