@@ -1,0 +1,94 @@
+{
+  "dataset": "data/datasets_clean.zip (val split)",
+  "split": "val",
+  "checkpoint_sha256": "f285b0fb3c82867f47619be5d35214e559e7f0ad48780c02b924e769f7a6a278",
+  "model_version": "best.pt@f285b0fb3c82",
+  "total_images": 189,
+  "confidence_summary": {
+    "count": 189,
+    "min": 0.5239,
+    "median": 0.9218,
+    "mean": 0.9082,
+    "max": 0.9699
+  },
+  "note": "Raw class-ID accuracy-vs-coverage on the internal cleaned validation split (val). Because real-world domain shift (household cameras, ambient light, varied shells/stages) lowers confidence and biological mapping awaits independent poultry-expert validation, threshold=0.80 is retained as an initial conservative acceptance gate subject to real-world validation.",
+  "accuracy_vs_coverage": [
+    {
+      "threshold": 0.25,
+      "accepted_count": 189,
+      "inconclusive_count": 0,
+      "no_detection_count": 0,
+      "coverage": 1.0,
+      "accepted_raw_id_accuracy": 0.9471,
+      "accepted_errors": 10
+    },
+    {
+      "threshold": 0.5,
+      "accepted_count": 189,
+      "inconclusive_count": 0,
+      "no_detection_count": 0,
+      "coverage": 1.0,
+      "accepted_raw_id_accuracy": 0.9471,
+      "accepted_errors": 10
+    },
+    {
+      "threshold": 0.6,
+      "accepted_count": 187,
+      "inconclusive_count": 2,
+      "no_detection_count": 0,
+      "coverage": 0.9894,
+      "accepted_raw_id_accuracy": 0.9572,
+      "accepted_errors": 8
+    },
+    {
+      "threshold": 0.7,
+      "accepted_count": 186,
+      "inconclusive_count": 3,
+      "no_detection_count": 0,
+      "coverage": 0.9841,
+      "accepted_raw_id_accuracy": 0.9624,
+      "accepted_errors": 7
+    },
+    {
+      "threshold": 0.8,
+      "accepted_count": 181,
+      "inconclusive_count": 8,
+      "no_detection_count": 0,
+      "coverage": 0.9577,
+      "accepted_raw_id_accuracy": 0.9724,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.85,
+      "accepted_count": 175,
+      "inconclusive_count": 14,
+      "no_detection_count": 0,
+      "coverage": 0.9259,
+      "accepted_raw_id_accuracy": 0.9714,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.9,
+      "accepted_count": 133,
+      "inconclusive_count": 56,
+      "no_detection_count": 0,
+      "coverage": 0.7037,
+      "accepted_raw_id_accuracy": 0.985,
+      "accepted_errors": 2
+    },
+    {
+      "threshold": 0.95,
+      "accepted_count": 33,
+      "inconclusive_count": 156,
+      "no_detection_count": 0,
+      "coverage": 0.1746,
+      "accepted_raw_id_accuracy": 1.0,
+      "accepted_errors": 0
+    }
+  ],
+  "quality_status_distribution": {
+    "good": 143,
+    "warning": 41,
+    "poor": 5
+  }
+}
