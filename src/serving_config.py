@@ -1,6 +1,6 @@
 """Settings for the web app (API + model serving).
 
-Kept separate from src/config.py so we do not touch Roqaya's/Mahmoud's file.
+Web-app settings. Shared constants (paths, CLASS_NAMES) come from src/config.py.
 Every value can be overridden with an environment variable, which is how we
 will configure the hosted version later without changing code.
 
@@ -14,12 +14,17 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from src.config import CLASS_NAMES as _CONFIG_CLASS_NAMES
 from src.config import WEIGHTS_DIR
 
-# CLASS ID -> NAME used by the whole web app.  The team verified that the dataset's data.yaml has the names
-# in the WRONG order: in the images, class 0 is INFERTILE (bright, clear egg) and class 1 is FERTILE (darker, red,
-# opaque embryo). This constant is deliberately independent of src/config.py and data.yaml - change it ONLY here.
-CLASS_NAMES = ("Infertile", "Fertile")
+# CLASS ID -> NAME. The single source of truth is src/config.py. The team verified: id 0 = INFERTILE, id 1 = FERTILE
+# (the dataset's data.yaml has them the other way round, which is wrong). If someone changes the order in src/config.py
+# (e.g. a bad merge restores the old one), the app must NOT silently flip every Fertile/Infertile label - so we stop loudly.
+CLASS_NAMES = tuple(_CONFIG_CLASS_NAMES)
+if CLASS_NAMES != ("Infertile", "Fertile"):
+    raise RuntimeError(
+        f"src/config.py CLASS_NAMES is {CLASS_NAMES}, but the verified mapping is ('Infertile', 'Fertile') "
+        "(id 0 = Infertile, id 1 = Fertile). See docs/01_PROJECT_OVERVIEW.md section 6 before changing it.")
 
 
 def _flag(name: str, default: bool = False) -> bool:

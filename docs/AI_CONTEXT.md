@@ -11,7 +11,7 @@ You are helping a student developer on **Candle**, a DEPI graduation project (de
 - Non-destructive **chicken-egg fertility classification** (`Fertile` vs `Infertile`) from a normal **RGB** camera image of an egg held against a bright light in a dark room ("candling").
 - Out of scope (never claim otherwise): hyperspectral/thermal imaging, shell cracks/dirt, egg freshness grading (possible future phase only).
 - Pipeline: image -> stretch-resize to 640x640 -> YOLOv8n detector (`weights/best.pt`) -> box + class + confidence. Web UI = Streamlit, backend = FastAPI, chatbot = RAG with Gemini.
-- Class mapping (verified by the team, differs from the dataset's `data.yaml`): **id 0 = Infertile, id 1 = Fertile**. Single source of truth: `CLASS_NAMES` in `src/serving_config.py`.
+- Class mapping (verified by the team, differs from the dataset's `data.yaml`): **id 0 = Infertile, id 1 = Fertile**. Single source of truth: `CLASS_NAMES` in `src/config.py` (`("Infertile", "Fertile")`); `src/serving_config.py` reads it and refuses to start if it changes.
 
 ## Tech facts
 - Windows, Python 3.12 (venv `.venv-candle`), run commands from the repo root. VS Code.

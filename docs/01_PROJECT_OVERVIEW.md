@@ -54,9 +54,11 @@ The dataset's `data.yaml` lists `names: ['Fertile', 'Infertile']`, i.e. id 0 = F
   with the team's finding but is not proof - someone with poultry/candling expertise should confirm, ideally against the
   dataset authors' own labelling guide.
 - Only the **names** are affected; the trained model and its numeric ids are unchanged.
-- The web app uses `CLASS_NAMES = ("Infertile", "Fertile")` in `src/serving_config.py` (index = class id).
-- `src/config.py` and the dataset YAML may still carry the old order. Do not "fix" the web app by importing them. Fix those files
-  separately and keep a comment explaining the swap.
+- Single source of truth: `CLASS_NAMES = ("Infertile", "Fertile")` in `src/config.py` (index = class id). The web app reads it through
+  `src/serving_config.py`, which **raises an error at start-up if the order differs**, so a bad merge cannot silently flip labels.
+- The dataset's own `data.yaml` (`DATA_YAML` in `src/config.py`) still has the wrong order. **Train from `DATA_YAML_PATH`** (the portable
+  YAML generated from `CLASS_NAMES` by `python -m src.data.data_loader`), not from the Roboflow YAML, otherwise the wrong names are baked
+  into new weights. (The current `best.pt` was trained from the Roboflow YAML, so its internal names are the old order; the web app ignores them.)
 
 ## 7. Model facts (as inspected)
 YOLOv8n detector, `imgsz=640`, 50 epochs, classes `{0,1}`, file size about 6.5 MB.

@@ -229,3 +229,4 @@ train_log.txt
 /runs/
 /weights/
 *.pt
+/data/
