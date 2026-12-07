@@ -6,3 +6,4 @@ Around days 5 to 7: a small dark embryo with fine branching blood vessels, often
 
 # What to do after candling
 Fertile eggs with a visible, growing embryo should go back into the incubator. Clear eggs can be removed, ideally after a second candling to be sure. Eggs showing a blood ring, no movement or vessels after the stage where they should be visible, or signs of rot should be removed. These are general poultry-keeping practices, not veterinary advice.
+(متى نزيل البيض من الفقاسة بعد التشميع؟ تُزال البيضة الفارغة أو التي يظهر بها حلقة دم أو علامات فساد بعد التأكد بفحص ثانٍ، بينما يُعاد البيض المخصب إلى الفقاسة.)

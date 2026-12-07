@@ -1,0 +1,98 @@
+{
+  "overall": [
+    {
+      "system": "Original_English_BM25",
+      "questions": 16,
+      "hit_at_1": 0.4375,
+      "hit_at_3": 0.5,
+      "hit_at_5": 0.5,
+      "mrr": 0.4688,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 2.08
+    },
+    {
+      "system": "Current_Bilingual_BM25",
+      "questions": 16,
+      "hit_at_1": 0.5,
+      "hit_at_3": 0.625,
+      "hit_at_5": 0.625,
+      "mrr": 0.5521,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 4.07
+    },
+    {
+      "system": "Hybrid_RAG (hybrid)",
+      "questions": 16,
+      "hit_at_1": 0.3125,
+      "hit_at_3": 0.8125,
+      "hit_at_5": 0.9375,
+      "mrr": 0.5594,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 26.53
+    }
+  ],
+  "arabic": [
+    {
+      "system": "Original_English_BM25_AR",
+      "questions": 9,
+      "hit_at_1": 0.0,
+      "hit_at_3": 0.1111,
+      "hit_at_5": 0.1111,
+      "mrr": 0.0556,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 0.23
+    },
+    {
+      "system": "Current_Bilingual_BM25_AR",
+      "questions": 9,
+      "hit_at_1": 0.1111,
+      "hit_at_3": 0.3333,
+      "hit_at_5": 0.3333,
+      "mrr": 0.2037,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 5.01
+    },
+    {
+      "system": "Hybrid_RAG_AR",
+      "questions": 9,
+      "hit_at_1": 0.0,
+      "hit_at_3": 0.6667,
+      "hit_at_5": 0.8889,
+      "mrr": 0.3463,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 24.47
+    }
+  ],
+  "english": [
+    {
+      "system": "Original_English_BM25_EN",
+      "questions": 7,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "hit_at_5": 1.0,
+      "mrr": 1.0,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 3.88
+    },
+    {
+      "system": "Current_Bilingual_BM25_EN",
+      "questions": 7,
+      "hit_at_1": 1.0,
+      "hit_at_3": 1.0,
+      "hit_at_5": 1.0,
+      "mrr": 1.0,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 3.55
+    },
+    {
+      "system": "Hybrid_RAG_EN",
+      "questions": 7,
+      "hit_at_1": 0.7143,
+      "hit_at_3": 1.0,
+      "hit_at_5": 1.0,
+      "mrr": 0.8333,
+      "freshness_leaks": 0,
+      "mean_latency_ms": 23.01
+    }
+  ]
+}

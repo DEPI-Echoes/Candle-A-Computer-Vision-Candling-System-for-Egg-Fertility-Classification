@@ -1,13 +1,18 @@
 """Settings for the web app (API + model serving).
 
-Web-app settings. Shared constants (paths, CLASS_NAMES) come from src/config.py.
-Every value can be overridden with an environment variable, which is how we
-will configure the hosted version later without changing code.
-
-    CANDLE_MOCK=1          force fake predictions (UI development, no weights needed)
-    CANDLE_MODEL_PATH=...  path to the YOLO .pt file (default: weights/best.pt)
-    CANDLE_CONF=0.25       minimum confidence for a detection to count
-    CANDLE_MIN_DARK_FRAC=0.10  reject bright, non-candling photos (0 = off)
+Every value can be overridden with an environment variable:
+    CANDLE_MOCK=1                  force fake predictions (UI development, no weights needed)
+    CANDLE_MODEL_PATH=...          path to the YOLO .pt file (default: weights/best.pt)
+    CANDLE_ANALYSIS_MODE=flexible  default analysis mode: flexible | scientific | debug
+    CANDLE_EGG_SCAN_MODE=single    default egg scan mode: single | multiple
+    CANDLE_FLEXIBLE_CONF=0.50      default detection confidence threshold in flexible/debug mode
+    CANDLE_DEBUG_CANDIDATE_CONF=0.15  candidate threshold logged in debug_telemetry only
+    CANDLE_CONF=0.25               default detection confidence threshold in scientific mode
+    CANDLE_NMS_IOU=0.45            class-agnostic NMS IoU threshold for duplicate suppression
+    CANDLE_MODERATE_CONF=0.50      moderate-confidence band threshold
+    CANDLE_HIGH_CONF=0.80          high-confidence band threshold
+    CANDLE_ACCEPT_CONF=0.80        minimum confidence required for scientific acceptance
+    CANDLE_MIN_DARK_FRAC=0.10      dark-background check used in Scientific Mode (0 = off)
 """
 from __future__ import annotations
 
@@ -16,15 +21,9 @@ from pathlib import Path
 
 from src.config import CLASS_NAMES as _CONFIG_CLASS_NAMES
 from src.config import WEIGHTS_DIR
+from src.pipeline.class_mapping import PROVISIONAL_SERVING_CLASS_NAMES
 
-# CLASS ID -> NAME. The single source of truth is src/config.py. The team verified: id 0 = INFERTILE, id 1 = FERTILE
-# (the dataset's data.yaml has them the other way round, which is wrong). If someone changes the order in src/config.py
-# (e.g. a bad merge restores the old one), the app must NOT silently flip every Fertile/Infertile label - so we stop loudly.
-CLASS_NAMES = tuple(_CONFIG_CLASS_NAMES)
-if CLASS_NAMES != ("Infertile", "Fertile"):
-    raise RuntimeError(
-        f"src/config.py CLASS_NAMES is {CLASS_NAMES}, but the verified mapping is ('Infertile', 'Fertile') "
-        "(id 0 = Infertile, id 1 = Fertile). See docs/01_PROJECT_OVERVIEW.md section 6 before changing it.")
+CLASS_NAMES = PROVISIONAL_SERVING_CLASS_NAMES
 
 
 def _flag(name: str, default: bool = False) -> bool:
@@ -33,9 +32,15 @@ def _flag(name: str, default: bool = False) -> bool:
 
 WEIGHTS_PATH: Path = Path(os.environ.get("CANDLE_MODEL_PATH", WEIGHTS_DIR / "best.pt"))
 FORCE_MOCK: bool = _flag("CANDLE_MOCK", False)
+DEFAULT_ANALYSIS_MODE: str = os.environ.get("CANDLE_ANALYSIS_MODE", "flexible").strip().lower()
+DEFAULT_EGG_SCAN_MODE: str = os.environ.get("CANDLE_EGG_SCAN_MODE", "single").strip().lower()
+FLEXIBLE_CONF_THRESHOLD: float = float(os.environ.get("CANDLE_FLEXIBLE_CONF", "0.50"))
+DEBUG_CANDIDATE_CONF_THRESHOLD: float = float(os.environ.get("CANDLE_DEBUG_CANDIDATE_CONF", "0.15"))
 CONF_THRESHOLD: float = float(os.environ.get("CANDLE_CONF", "0.25"))
-# Candling photos are mostly dark background (in the 4,396-image dataset at least 20% of pixels are dark).
-# Photos with less than this fraction of dark pixels are rejected as "not a candling photo". 0 = switch the check off.
+NMS_IOU_THRESHOLD: float = float(os.environ.get("CANDLE_NMS_IOU", "0.45"))
+MODERATE_CONF_THRESHOLD: float = float(os.environ.get("CANDLE_MODERATE_CONF", "0.50"))
+HIGH_CONF_THRESHOLD: float = float(os.environ.get("CANDLE_HIGH_CONF", "0.80"))
+ACCEPTANCE_CONF_THRESHOLD: float = float(os.environ.get("CANDLE_ACCEPT_CONF", "0.80"))
 MIN_DARK_FRAC: float = float(os.environ.get("CANDLE_MIN_DARK_FRAC", "0.10"))
-IMG_SIZE: int = 640            # the dataset images are 640x640 (stretched, not padded)
+IMG_SIZE: int = 640
 MAX_UPLOAD_MB: int = 10

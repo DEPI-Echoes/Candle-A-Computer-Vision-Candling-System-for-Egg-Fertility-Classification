@@ -1,0 +1,118 @@
+[
+  {
+    "case": "clean_test_raw0_incubated_unknown",
+    "file": "20220623_225918_jpg_rf_8a1e8ffb5d7c971ccff47a33e3255073_05c1bc.jpg",
+    "detected": true,
+    "raw_class_id": 0,
+    "provisional_prediction": "Infertile",
+    "confidence": 0.8463,
+    "decision_status": "poor_image_quality",
+    "image_quality_status": "poor",
+    "inference_ms": 276.7,
+    "model_version": "best.pt@f285b0fb3c82",
+    "warnings": [
+      "poor_image_quality",
+      "quality:background_interference",
+      "unverified_class_mapping"
+    ]
+  },
+  {
+    "case": "clean_test_raw1_incubated_day7",
+    "file": "20220704_210536_jpg_rf_c3cc9a67bc9ac37fa9250d19db22093f_5cdee2.jpg",
+    "detected": true,
+    "raw_class_id": 1,
+    "provisional_prediction": "Fertile",
+    "confidence": 0.905,
+    "decision_status": "unverified_mapping",
+    "image_quality_status": "good",
+    "inference_ms": 154.5,
+    "model_version": "best.pt@f285b0fb3c82",
+    "warnings": [
+      "unverified_class_mapping"
+    ]
+  },
+  {
+    "case": "multiframe_flipped_shifted_3frames",
+    "detected": true,
+    "raw_class_id": 1,
+    "provisional_prediction": "Fertile",
+    "confidence": 0.904,
+    "decision_status": "unverified_mapping",
+    "image_quality_status": "good",
+    "inference_ms": 592.1,
+    "multiframe": {
+      "stable": true,
+      "agreement_ratio": 1.0
+    },
+    "model_version": "best.pt@f285b0fb3c82"
+  },
+  {
+    "case": "sample_egg_0_refrigerated_table_meta",
+    "detected": true,
+    "raw_class_id": 0,
+    "provisional_prediction": "Infertile",
+    "confidence": 0.8463,
+    "decision_status": "poor_image_quality",
+    "image_quality_status": "poor",
+    "inference_ms": 142.1,
+    "warnings": [
+      "poor_image_quality",
+      "quality:background_interference",
+      "unsupported_table_egg",
+      "unsupported_not_incubated",
+      "unsupported_refrigerated_storage",
+      "unverified_class_mapping"
+    ]
+  },
+  {
+    "case": "overexposed_egg",
+    "detected": true,
+    "raw_class_id": 0,
+    "confidence": 0.7399,
+    "decision_status": "poor_image_quality",
+    "image_quality_status": "poor",
+    "inference_ms": 112.9,
+    "warnings": [
+      "poor_image_quality",
+      "quality:roi_overexposed",
+      "quality:roi_saturated",
+      "unknown_incubation_stage",
+      "low_decision_confidence_below_80",
+      "unverified_class_mapping"
+    ]
+  },
+  {
+    "case": "bright_non_egg_room",
+    "detected": false,
+    "raw_class_id": null,
+    "confidence": null,
+    "decision_status": "no_egg_detected",
+    "image_quality_status": "poor",
+    "inference_ms": 0.0,
+    "warnings": [
+      "poor_image_quality",
+      "quality:bright_background",
+      "quality:blurry",
+      "quality:low_contrast",
+      "unknown_incubation_stage",
+      "unverified_class_mapping"
+    ]
+  },
+  {
+    "case": "dark_blank_no_egg",
+    "detected": false,
+    "raw_class_id": null,
+    "confidence": null,
+    "decision_status": "no_egg_detected",
+    "image_quality_status": "poor",
+    "inference_ms": 108.2,
+    "warnings": [
+      "poor_image_quality",
+      "quality:severely_underexposed",
+      "quality:blurry",
+      "quality:low_contrast",
+      "unknown_incubation_stage",
+      "unverified_class_mapping"
+    ]
+  }
+]

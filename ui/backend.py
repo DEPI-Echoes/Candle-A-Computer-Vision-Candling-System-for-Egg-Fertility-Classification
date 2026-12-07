@@ -7,6 +7,7 @@ Both modes return exactly the same dictionaries, so app.py does not care which o
 import os
 import sys
 from pathlib import Path
+from typing import List, Optional
 
 import requests
 import streamlit as st
@@ -66,9 +67,21 @@ def _api_health(api_url: str):
 def health():
     if EMBEDDED:
         from src.rag import llm
+        from src.tools.dataset_tools import load_dataset_profile
         det, bot = _embedded()
-        return {"status": "ok", "mode": "mock" if det.mock else "model", "model_loaded": not det.mock,
-                "knowledge_chunks": len(bot.retriever.chunks), "gemini_key": bool(llm.api_key())}
+        try:
+            prof_ok = bool(load_dataset_profile().get("cleaned_dataset", {}).get("available"))
+        except Exception:
+            prof_ok = False
+        return {
+            "status": "ok",
+            "mode": "mock" if det.mock else "model",
+            "model_loaded": not det.mock,
+            "knowledge_chunks": len(bot.retriever.chunks),
+            "gemini_key": bool(llm.api_key()),
+            "retrieval_mode": getattr(bot.retriever, "retrieval_mode", "bm25_fallback"),
+            "dataset_profile_ready": prof_ok,
+        }
     return _api_health(API_URL)
 
 
@@ -90,10 +103,37 @@ def predict(data: bytes, name: str) -> dict:
     return r.json()
 
 
-def chat(message: str, history: list, last_scan) -> dict:
+def chat(
+    message: str,
+    history: list,
+    last_scan: Optional[dict],
+    session_id: Optional[str] = None,
+    scan_history: Optional[List[dict]] = None,
+) -> dict:
+    recent_history = history[-10:]
+    recent_scans = (scan_history or [])[-10:]
     if EMBEDDED:
         _, bot = _embedded()
-        return bot.answer(message, history[-6:], last_scan)
-    r = requests.post(f"{API_URL}/chat", json={"message": message, "history": history[-6:], "last_scan": last_scan}, timeout=60)
+        return bot.answer(
+            message,
+            history=recent_history,
+            last_scan=last_scan,
+            session_id=session_id,
+            scan_history=recent_scans,
+        )
+    payload = {
+        "message": message,
+        "history": recent_history,
+        "last_scan": last_scan,
+        "session_id": session_id,
+        "scan_history": recent_scans,
+    }
+    r = requests.post(f"{API_URL}/chat", json=payload, timeout=60)
     r.raise_for_status()
     return r.json()
+
+
+def reset_chat(session_id: Optional[str] = None) -> None:
+    if EMBEDDED and session_id:
+        _, bot = _embedded()
+        bot.reset_session(session_id)

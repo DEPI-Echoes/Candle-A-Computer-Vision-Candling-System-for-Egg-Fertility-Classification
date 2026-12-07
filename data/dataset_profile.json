@@ -1,0 +1,214 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-06T16:59:33.753635+00:00",
+  "cleaned_dataset": {
+    "available": true,
+    "status": "verified_from_archive",
+    "archive_path": "data/datasets_clean.zip",
+    "archive_size_bytes": 91618033,
+    "total_images": 3527,
+    "total_label_files": 3527,
+    "total_annotations": 3527,
+    "empty_label_files": 0,
+    "multi_box_images": 0,
+    "one_box_per_image": true,
+    "data_yaml_classes": [
+      "Fertile",
+      "Infertile"
+    ],
+    "serving_config_classes": [
+      "Infertile",
+      "Fertile"
+    ],
+    "raw_class_instances": {
+      "0": 1828,
+      "1": 1699
+    },
+    "raw_class_images": {
+      "0": 1828,
+      "1": 1699
+    },
+    "per_data_yaml_totals": {
+      "Fertile": 1828,
+      "Infertile": 1699
+    },
+    "per_serving_config_totals": {
+      "Infertile": 1828,
+      "Fertile": 1699
+    },
+    "splits": {
+      "train": {
+        "archive_folder": "train",
+        "images": 3149,
+        "label_files": 3149,
+        "matched_pairs": 3149,
+        "images_without_labels": 0,
+        "labels_without_images": 0,
+        "empty_label_files": 0,
+        "multi_box_images": 0,
+        "instances_total": 3149,
+        "raw_class_instances": {
+          "0": 1616,
+          "1": 1533
+        },
+        "raw_class_images": {
+          "0": 1616,
+          "1": 1533
+        },
+        "per_data_yaml_labels": {
+          "Fertile": 1616,
+          "Infertile": 1533
+        },
+        "per_serving_config_labels": {
+          "Infertile": 1616,
+          "Fertile": 1533
+        }
+      },
+      "valid": {
+        "archive_folder": "val",
+        "images": 189,
+        "label_files": 189,
+        "matched_pairs": 189,
+        "images_without_labels": 0,
+        "labels_without_images": 0,
+        "empty_label_files": 0,
+        "multi_box_images": 0,
+        "instances_total": 189,
+        "raw_class_instances": {
+          "0": 106,
+          "1": 83
+        },
+        "raw_class_images": {
+          "0": 106,
+          "1": 83
+        },
+        "per_data_yaml_labels": {
+          "Fertile": 106,
+          "Infertile": 83
+        },
+        "per_serving_config_labels": {
+          "Infertile": 106,
+          "Fertile": 83
+        }
+      },
+      "test": {
+        "archive_folder": "test",
+        "images": 189,
+        "label_files": 189,
+        "matched_pairs": 189,
+        "images_without_labels": 0,
+        "labels_without_images": 0,
+        "empty_label_files": 0,
+        "multi_box_images": 0,
+        "instances_total": 189,
+        "raw_class_instances": {
+          "0": 106,
+          "1": 83
+        },
+        "raw_class_images": {
+          "0": 106,
+          "1": 83
+        },
+        "per_data_yaml_labels": {
+          "Fertile": 106,
+          "Infertile": 83
+        },
+        "per_serving_config_labels": {
+          "Infertile": 106,
+          "Fertile": 83
+        }
+      }
+    },
+    "cleaning_report": {
+      "seed": 42,
+      "hamming_threshold": 3,
+      "balance": "none",
+      "deduplicated_groups": 1255,
+      "reported_classes": [
+        "Fertile",
+        "Infertile"
+      ],
+      "reported_splits": {
+        "train": {
+          "images": 3149,
+          "images_per_class": {
+            "Fertile": 1616,
+            "Infertile": 1533
+          },
+          "instances_per_class": {
+            "Fertile": 1616,
+            "Infertile": 1533
+          }
+        },
+        "val": {
+          "images": 189,
+          "images_per_class": {
+            "Fertile": 106,
+            "Infertile": 83
+          },
+          "instances_per_class": {
+            "Fertile": 106,
+            "Infertile": 83
+          }
+        },
+        "test": {
+          "images": 189,
+          "images_per_class": {
+            "Fertile": 106,
+            "Infertile": 83
+          },
+          "instances_per_class": {
+            "Fertile": 106,
+            "Infertile": 83
+          }
+        }
+      }
+    }
+  },
+  "original_dataset": {
+    "status": "documented_from_project_docs_archive_not_in_repo",
+    "source_name": "Roboflow 'egg-candling' dataset (version 1)",
+    "license": "CC BY 4.0",
+    "image_format": "640x640 RGB stretched (not padded), YOLOv8 detection format",
+    "splits": {
+      "train": {
+        "images": 3077
+      },
+      "valid": {
+        "images": 879
+      },
+      "test": {
+        "images": 440
+      }
+    },
+    "total_images": 4396,
+    "one_box_per_image": true,
+    "data_yaml_classes": [
+      "Fertile",
+      "Infertile"
+    ],
+    "known_issues": [
+      "Probable data leakage across splits due to mirrored/shifted variants sharing base filenames (608 train∩valid, 348 train∩test, 156 valid∩test).",
+      "Possible label noise: 16 of 1,237 multi-variant groups had conflicting labels.",
+      "Egg breed/species and incubation day are not recorded in the dataset.",
+      "Dataset data.yaml class order ['Fertile', 'Infertile'] conflicts with serving_config.py ('Infertile', 'Fertile')."
+    ]
+  },
+  "discrepancies": [
+    {
+      "id": "original_vs_cleaned_counts",
+      "summary": "The documented original dataset has 4,396 images (3,077 train / 879 valid / 440 test), whereas the cleaned dataset archive (`data/datasets_clean.zip`) has 3,527 images (3,149 train / 189 val / 189 test) across 1,255 perceptual-hash groups (hamming=3, seed=42).",
+      "details": "Cleaning removed near-duplicate variants across validation/test splits and re-grouped images by perceptual hash so validation and test each hold 189 images (869 fewer total images overall, while training increased slightly from 3,077 to 3,149)."
+    },
+    {
+      "id": "class_mapping_discrepancy",
+      "summary": "Dataset files (`data.yaml`, `report.json`, `src/config.py`) list class 0='Fertile', class 1='Infertile', while `src/serving_config.py` uses class 0='Infertile', class 1='Fertile'.",
+      "details": "Team visual inspection of predictions and sample images indicated class 0 corresponds to bright/clear eggs and class 1 to darker/redder eggs, but this swap has not yet been independently audited by a poultry expert."
+    },
+    {
+      "id": "training_provenance",
+      "summary": "Training dataset provenance for `weights/best.pt` is unverified from dataset files alone.",
+      "details": "Do not assume `weights/best.pt` was trained on `datasets_clean.zip` versus the original 4,396-image split unless confirmed by checkpoint training arguments."
+    }
+  ]
+}

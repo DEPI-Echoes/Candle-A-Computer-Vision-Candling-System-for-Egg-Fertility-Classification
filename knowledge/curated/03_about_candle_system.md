@@ -10,6 +10,7 @@ The model was trained on a public Roboflow candling dataset of about 4,400 image
 
 # How to get a good scan
 Use a dark room and a bright light directly behind the egg. Fill most of the frame with the egg and keep the camera steady. Pictures that contain no egg, strong glare or very low brightness may give "No egg detected" or low confidence results.
+(إزاي أصور البيضة صح عشان الموديل يدي نتيجة كويسة؟ استخدم غرفة مظلمة وإضاءة قوية خلف البيضة مع تثبيت الكاميرا وملء الإطار بالبيضة دون وهج.)
 
 # Explaining a result
-If the model says Fertile, it is reacting to patterns that look like an embryo shadow and vessel structure. If it says Infertile, it is reacting to an evenly glowing egg with no such structures. The model gives a prediction and confidence but does not explain which pixels it used, so the explanation of why is based on the typical visual differences described in candling references. A low-confidence result should be re-scanned or checked by hand.
+YOLOv8n outputs only a bounding box, raw class ID, and confidence score; it does not provide pixel-level feature attribution, heatmaps, or proof of which visual cues (such as transparency, brightness, embryo shadows, or blood vessels) caused a prediction on a specific photo. Candling references describe general biological differences seen by human inspectors, not verified explanations of what YOLO detected inside an uploaded image. Any low-confidence, poor-quality, or out-of-range result should be treated as inconclusive and verified manually.

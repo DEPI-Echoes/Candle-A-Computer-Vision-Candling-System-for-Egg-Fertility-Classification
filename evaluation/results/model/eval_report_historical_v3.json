@@ -1,0 +1,254 @@
+{
+  "schema_version": "1.0",
+  "scope_warning": "Metrics below measure raw class-ID agreement on datasets_clean/test (189 images). Biological classification accuracy remains provisional until the class-mapping discrepancy (data.yaml/checkpoint 0=Fertile,1=Infertile vs serving_config.py 0=Infertile,1=Fertile) is audited by a poultry expert.",
+  "checkpoint": {
+    "path": "weights/best.pt",
+    "sha256": "47f008f0d68a3a79f75ba9d032c2af2e327fe6dee6f02c519e6bb085453a1fed",
+    "size_bytes": 6507370,
+    "task": "detect",
+    "embedded_names": {
+      "0": "Fertile",
+      "1": "Infertile"
+    },
+    "serving_names": {
+      "0": "Infertile",
+      "1": "Fertile"
+    },
+    "checkpoint_date": "2026-12-05T03:30:06.824340+02:00",
+    "train_args": {
+      "task": "detect",
+      "mode": "train",
+      "model": "yolov8n.pt",
+      "data": "F:\\DEPI_GP\\Candle-A-Computer-Vision-Candling-System-for-Egg-Fertility-Classification\\data\\datasets_clean\\data.yaml",
+      "epochs": 50,
+      "time": null,
+      "patience": 15,
+      "batch": 8,
+      "imgsz": 640,
+      "save": true,
+      "save_period": -1,
+      "cache": false,
+      "device": "",
+      "workers": 0,
+      "project": "F:\\DEPI_GP\\Candle-A-Computer-Vision-Candling-System-for-Egg-Fertility-Classification\\runs",
+      "name": "train_yolov8n_50ep_v3",
+      "exist_ok": false,
+      "pretrained": true,
+      "cls_remap": true,
+      "optimizer": "AdamW",
+      "verbose": true,
+      "seed": 42,
+      "deterministic": true,
+      "single_cls": false,
+      "rect": false,
+      "cos_lr": false,
+      "close_mosaic": 10,
+      "resume": false,
+      "amp": true,
+      "fraction": 1.0,
+      "profile": false,
+      "freeze": null,
+      "multi_scale": 0.0,
+      "compile": false,
+      "channels_last": null,
+      "overlap_mask": true,
+      "mask_ratio": 4,
+      "dropout": 0.0,
+      "val": true,
+      "split": "val",
+      "save_json": false,
+      "conf": null,
+      "iou": null,
+      "max_det": 300,
+      "quantize": null,
+      "dnn": false,
+      "plots": true,
+      "nms": null,
+      "tile": false,
+      "tile_overlap": 0.2,
+      "source": null,
+      "vid_stride": 1,
+      "stream_buffer": false,
+      "visualize": false,
+      "augment": false,
+      "agnostic_nms": false,
+      "classes": null,
+      "retina_masks": false,
+      "embed": null,
+      "show": false,
+      "save_frames": false,
+      "save_txt": false,
+      "save_conf": false,
+      "save_crop": false,
+      "show_labels": true,
+      "show_conf": true,
+      "show_boxes": true,
+      "line_width": null,
+      "format": "torchscript",
+      "optimize": false,
+      "dynamic": false,
+      "simplify": true,
+      "opset": null,
+      "workspace": null,
+      "lr0": 0.001667,
+      "lrf": 0.01,
+      "momentum": 0.937,
+      "weight_decay": 0.0005,
+      "warmup_epochs": 3.0,
+      "warmup_momentum": 0.8,
+      "warmup_bias_lr": 0.0,
+      "distill_model": null,
+      "dis": 6.0,
+      "box": 7.5,
+      "cls": 0.5,
+      "cls_pw": 0.0,
+      "dfl": 1.5,
+      "pose": 12.0,
+      "kobj": 1.0,
+      "rle": 1.0,
+      "angle": 1.0,
+      "dlog": 1.0,
+      "dgrad": 0.5,
+      "dlam": 1.0,
+      "nbs": 64,
+      "hsv_h": 0.015,
+      "hsv_s": 0.7,
+      "hsv_v": 0.4,
+      "degrees": 0.0,
+      "translate": 0.1,
+      "scale": 0.5,
+      "shear": 0.0,
+      "perspective": 0.0,
+      "flipud": 0.0,
+      "fliplr": 0.5,
+      "bgr": 0.0,
+      "mosaic": 1.0,
+      "mixup": 0.0,
+      "cutmix": 0.0,
+      "copy_paste": 0.0,
+      "copy_paste_mode": "flip",
+      "auto_augment": "randaugment",
+      "erasing": 0.4,
+      "cfg": null,
+      "tracker": "tracktrack.yaml"
+    }
+  },
+  "dataset": {
+    "name": "data/datasets_clean.zip",
+    "split": "test",
+    "images": 189,
+    "train_test_base_stem_overlap": 0,
+    "val_test_base_stem_overlap": 0,
+    "leakage_note": "Perceptual-hash deduplication (hamming=3, seed=42) produced zero exact base-stem overlap between train and test."
+  },
+  "evaluation_config": {
+    "imgsz": 640,
+    "conf": 0.25,
+    "iou": 0.5,
+    "preprocessing": "stretch_resize_640x640",
+    "device": "cpu"
+  },
+  "hardware": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "python": "3.11.9",
+    "torch": "2.15.0+cpu",
+    "ultralytics": "8.4.228",
+    "cpu_count": 16
+  },
+  "metrics_raw_class_ids": {
+    "precision": 0.9828,
+    "recall": 0.9771,
+    "f1": 0.98,
+    "mAP50": 0.9695,
+    "mAP50_95": 0.9295,
+    "top1_raw_id_accuracy": 0.9735,
+    "correct_predictions": 184,
+    "total_images": 189,
+    "detection_failures": 0,
+    "per_class": {
+      "raw_class_0": {
+        "raw_class_id": 0,
+        "checkpoint_name": "Fertile",
+        "serving_name": "Infertile",
+        "precision": 0.9895,
+        "recall": 0.9717,
+        "f1": 0.9805,
+        "ap50": 0.9641,
+        "ap": 0.9121
+      },
+      "raw_class_1": {
+        "raw_class_id": 1,
+        "checkpoint_name": "Infertile",
+        "serving_name": "Fertile",
+        "precision": 0.9761,
+        "recall": 0.9826,
+        "f1": 0.9793,
+        "ap50": 0.9749,
+        "ap": 0.9469
+      }
+    }
+  },
+  "confusion_matrix_raw_ids": {
+    "0": {
+      "0": 102,
+      "1": 4,
+      "missed": 0
+    },
+    "1": {
+      "0": 1,
+      "1": 82,
+      "missed": 0
+    }
+  },
+  "error_analysis": {
+    "false_positives_raw1_for_gt0": [
+      {
+        "file": "IMG20231218141022_jpg_rf_889ff02bb6edbad2beea86b38d5abe5b_66265a.jpg",
+        "gt_raw_id": 0,
+        "pred_raw_id": 1,
+        "confidence": 0.7896
+      },
+      {
+        "file": "IMG_20231218_141908_jpg_rf_7a0678874bf61bfa0f38b79cdbb769eb_2a8ab8.jpg",
+        "gt_raw_id": 0,
+        "pred_raw_id": 1,
+        "confidence": 0.8985
+      },
+      {
+        "file": "received_1220278325347114_jpeg_jpg_rf_ff8da39a411d1f0f256e901a94d6b5cd_bdf6b0.jpg",
+        "gt_raw_id": 0,
+        "pred_raw_id": 1,
+        "confidence": 0.8219
+      },
+      {
+        "file": "received_667184858909868_jpeg_jpg_rf_8ae40e2b87b419a5f2d0286ef1cee37b_1378b8.jpg",
+        "gt_raw_id": 0,
+        "pred_raw_id": 1,
+        "confidence": 0.893
+      }
+    ],
+    "false_negatives_raw0_for_gt1": [
+      {
+        "file": "IMG_20231218_140825_1_jpg_rf_02b1285ccf9b7f8a6a3d710c43a66c42_b982e8.jpg",
+        "gt_raw_id": 1,
+        "pred_raw_id": 0,
+        "confidence": 0.9431
+      }
+    ],
+    "detection_failure_files": []
+  },
+  "confidence_distribution": {
+    "count": 189,
+    "min": 0.7896,
+    "median": 0.9448,
+    "mean": 0.9437,
+    "max": 0.9886,
+    "below_0_60": 0
+  },
+  "inference_latency_ms": {
+    "mean": 40.87,
+    "median": 39.09,
+    "p95": 53.16
+  }
+}
