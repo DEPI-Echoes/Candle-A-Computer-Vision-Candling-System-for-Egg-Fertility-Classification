@@ -10,7 +10,7 @@
 | Model-name fallback list + configurable `GEMINI_MODEL` | Gemini model names/availability changed several times during the project |
 | Mock detector | UI development never blocked by missing weights |
 | Brightness (dark-pixel) check before the model | The model was never trained on non-egg images and cannot reject them (white page → "Fertile 68%") |
-| Class names fixed in `src/serving_config.py` | Dataset YAML order is wrong (see 01 §6) |
+| Class names live in `src/config.py`; the web app guards them | Dataset YAML order is wrong (see 01 §6); one source of truth, loud failure instead of silently flipped labels |
 | Live inference in a background thread + vote smoothing | Model (~100 ms CPU) is slower than video (30 fps); avoids label flicker |
 | Live mode always loads the model in the Streamlit process | No HTTP call per frame |
 | Global chat rate limit (20/min) | Public site, free API quota |
@@ -27,7 +27,7 @@
 7. **Hosting unverified** (05 §6); Hugging Face free Docker may be unavailable.
 8. README of the original repo still says "Freshness classification" in places (old version); fix later.
 9. The mock mode label is shown only as small text on results ("Placeholder prediction"); do not present mock output as real results.
-10. Training-side `src/config.py` still lists the old class order.
+10. (Resolved) `src/config.py` had two conflicting blocks (old class order, two dataset folders, `RUNS_DIR` defined twice); merged into one file. Still open: the dataset's own `data.yaml` has the wrong name order - train from the generated portable YAML.
 
 ## Things that went wrong before (do not repeat)
 - A launcher script forced `CANDLE_MOCK=1`, so the team saw "DEMO mode" results while believing the real model was running. Check the sidebar.

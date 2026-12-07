@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from src.config import CLASS_NAMES as _CONFIG_CLASS_NAMES
 from src.config import WEIGHTS_DIR
 from src.pipeline.class_mapping import PROVISIONAL_SERVING_CLASS_NAMES
 

@@ -26,7 +26,7 @@ ui/app.py                Streamlit page: sidebar (theme toggle, input mode, stat
 ui/backend.py            API-mode vs embedded-mode switch; loads .env / Streamlit secrets at import time
 ui/live.py               WebRTC live classification (background inference thread + vote smoothing)
 ui/styles.py             Light/dark CSS injected into Streamlit
-src/serving_config.py    All web-app settings + CLASS_NAMES (env-overridable)
+src/serving_config.py    All web-app settings (env-overridable); imports CLASS_NAMES from src/config.py and guards its order
 src/pipeline/inference.py  EggDetector (real YOLO or mock), drawing, image decode/encode
 src/pipeline/service.py  run_prediction(): bytes -> result dict; brightness check; shared by API and embedded mode
 src/rag/build_index.py   PDFs + curated notes -> knowledge/index.json.gz
@@ -40,7 +40,8 @@ deploy/build_space.py    Builds a clean deployment folder (Streamlit Cloud or Hu
 Dockerfile, start.sh     Docker image for Hugging Face Spaces (API + UI in one container)
 tests/                   test_api.py, test_rag.py, test_live.py, e2e_live_browser.py (manual browser test)
 weights/best.pt          YOLO weights (not part of the RAG track)
-src/config.py, src/data/, src/models/, src/evaluation/, src/tracking/   training/evaluation side (other tracks)
+src/config.py            Shared paths + constants (dataset/runs/weights dirs, CLASS_NAMES, training settings) - used by BOTH sides
+src/data/, src/models/, src/evaluation/, src/tracking/   training/evaluation side (other tracks)
 ```
 
 ## 3. API contract (do not break without updating ui/backend.py and tests)
@@ -83,7 +84,7 @@ passage. Details in 03_RAG_GUIDE.md.
 | `CANDLE_API_URL` | http://127.0.0.1:8000 | Where the UI finds FastAPI (API mode) |
 | `CANDLE_EMBEDDED` | 0 | 1 = run model+chatbot inside Streamlit |
 | `CANDLE_ICE_SERVERS_JSON` | Google STUN | JSON list of WebRTC ICE servers (add a TURN server for strict networks) |
-| `CANDLE_WEIGHTS_DIR` | `<repo>/weights` | From `src/config.py` |
+| `CANDLE_WEIGHTS_DIR` / `CANDLE_DATASET_DIR` / `CANDLE_RUNS_DIR` | `<repo>/weights`, `<repo>/data/datasets_clean`, `<repo>/runs` | From `src/config.py` (`python -m src.config` prints the resolved paths) |
 Settings are read **once at import time**; restart the process after changing them.
 
 ## 6. Design constraints worth knowing

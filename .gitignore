@@ -229,6 +229,7 @@ train_log.txt
 /runs/
 /weights/
 *.pt
+/data/
 node_modules/
 
 *.tsbuildinfo
