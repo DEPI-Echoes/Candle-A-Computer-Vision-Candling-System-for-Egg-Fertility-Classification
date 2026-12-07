@@ -1,0 +1,356 @@
+{
+  "conversations_evaluated": 3,
+  "total_turns": 14,
+  "total_leaked_internal_ids": 0,
+  "total_unsupported_attribution": 0,
+  "live_gemini_ok_turns": 13,
+  "deterministic_turns": 1,
+  "results": [
+    {
+      "conversation": "Acceptance_Egyptian_Arabic_7Turn",
+      "session_id": "eval_egy_7",
+      "turn_count": 7,
+      "mapping_mention_count": 3,
+      "total_leaked_internal_ids": 0,
+      "total_unsupported_attribution": 0,
+      "turns": [
+        {
+          "user": "فسّرلي النتيجة دي",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 12721.7,
+          "word_count": 81,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": true,
+          "citations": [
+            "[1] Candle knowledge base: How to get a good scan",
+            "[2] Candle knowledge base: What to do after candling",
+            "[3] Candle knowledge base: Practical candling tips"
+          ],
+          "follow_up_suggestions": [
+            "طب أعمل إيه عشان أتأكد من البيضة دي؟",
+            "الموديل ده شغال إزاي وهل نقدر نعتمد عليه؟",
+            "إيه الفرق بين عدم الإخصاب وموت الجنين المبكر؟"
+          ],
+          "answer": "النتيجة اللي طلعت دي مش حاسمة أوي؛ لأن نسبة الثقة 65% ودي أقل من الحد المعتمد عندنا وهو 80%. الموديل عطى إشارة مبدئية إنها مخصبة، بس كمان لسه مش عارفين البيضة في أنهي يوم تحضين ولا مصدرها إيه، والتسمية دي محتاجة تأكيد خبير دواجن [1]. أحسن خطوة تعملها دلوقتي إنك تعيد الفحص في أوضة مظلمة تماماً مع إضاءة قوية خلف البيضة وتثبيت الموبايل كويس [1]، أو تستنى كام يوم وتعيد الفحص يدوي للتأكد قبل ما تاخد أي قرار نهائي [2], [3]."
+        },
+        {
+          "user": "طب أنت متأكد؟",
+          "intent": "current_scan",
+          "response_style": "short_confirmation",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 2357.4,
+          "word_count": 31,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: How to get a good scan"
+          ],
+          "follow_up_suggestions": [
+            "طب أعمل إيه عشان أتأكد من البيضة دي؟",
+            "الموديل ده شغال إزاي وهل نقدر نعتمد عليه؟",
+            "إيه الفرق بين عدم الإخصاب وموت الجنين المبكر؟"
+          ],
+          "answer": "متأكد إن النتيجة مش نهائية؛ لأن نسبة الثقة 65% أقل من الحد المعتمد اللي هو 80% [1]. الأفضل تعيد الفحص في أوضة مظلمة بإضاءة قوية وتتأكد يدويًا عشان تطمن أكتر [1]."
+        },
+        {
+          "user": "البيضة دي من التلاجة",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1700.2,
+          "word_count": 95,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Practical candling tips",
+            "[2] Candle knowledge base: How to get a good scan"
+          ],
+          "follow_up_suggestions": [
+            "طب أعمل إيه عشان أتأكد من البيضة دي؟",
+            "الموديل ده شغال إزاي وهل نقدر نعتمد عليه؟",
+            "إيه الفرق بين عدم الإخصاب وموت الجنين المبكر؟"
+          ],
+          "answer": "أهلاً بك يا فندم. بما إن البيضة دي جحاية تلاجة (محفوظة في التبريد)، فده معناه إن ظروف تخزينها بره نطاق شروط التحضير والفقس الطبيعية، وبالتالي فحص الكاميرا عليها مش بيكون دليل بيولوجي قاطع على صلاحيتها للتفريخ [1]. كمان نسبة الثقة هنا 65%، ودي أقل من الحد المطلوب للاعتماد وهو 80%. علشان كده، الأفضل تعتبر النتيجة مش حاسمة، وتتجنب الحكم النهائي عليها بناءً على الفحص ده لوحده [1]. الخطوة العملية الجاية إنك تعيد تصوير الفحص في غرفة مظلمة تماماً وبإضاءة خلفية قوية مع تثبيت الكاميرا، أو تتأكد منها بطريقة يدوية لو حابب تتطمن أكتر [2], [1]."
+        },
+        {
+          "user": "طب أعمل إيه؟",
+          "intent": "recommendations",
+          "response_style": "scan_explanation",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1569.4,
+          "word_count": 58,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: What is egg candling",
+            "[2] Candle knowledge base: Practical candling tips"
+          ],
+          "follow_up_suggestions": [
+            "طب أعمل إيه عشان أتأكد من البيضة دي؟",
+            "الموديل ده شغال إزاي وهل نقدر نعتمد عليه؟",
+            "إيه الفرق بين عدم الإخصاب وموت الجنين المبكر؟"
+          ],
+          "answer": "يا فندم، بما إن البيضة دي كانت في الثلاجة وبره ظروف التحضير السليمة، فالأفضل إنك تفحصها يدويًا في أوضة مظلمة تمامًا باستخدام كشاف قوي عشان تتأكد بنفسك من حالتها [1], [2]. ولو لسه شاكك فيها وخصوصًا إننا مش عارفين هي في أنهي يوم تحضين، يفضل تستنى كام يوم أو تختبرها بعناية قبل ما تاخد أي قرار نهائي [2]."
+        },
+        {
+          "user": "إيه الفرق بين عدم الإخصاب وموت الجنين المبكر؟",
+          "intent": "embryo_development",
+          "response_style": "scientific_explanation",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 2050.5,
+          "word_count": 143,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Infertility vs early embryonic mortality",
+            "[2] Candle knowledge base: Blood ring and early embryo death",
+            "[3] Candle knowledge base: Causes of early embryonic mortality"
+          ],
+          "follow_up_suggestions": [
+            "أفحص البيضة في الحضانة في أنهي يوم؟",
+            "إزاي أظبط درجة الحرارة والرطوبة؟"
+          ],
+          "answer": "يا فندم، الفرق العلمي بين البيضة غير المخصبة (الرايقة) وبين موت الجنين المبكر بيكمن في بداية التكوين؛ البيضة غير المخصبة لم تحدث لها عملية إخصاب أصلًا، ولذلك تفضل شفافة وصافية تمامًا طوال فترة التحضير [1]. أما البيضة التي حدث فيها موت جنيني مبكر، فقد كانت مخصبة بالفعل وبدأت خلايا الجنين في الانقسام ثم توقفت عن النمو لعدة أسباب؛ وده بيسيب أحيانًا نقطة باهتة صغيرة، أو منطقة عكرة، أو ما يُعرف بحلقة الدم اللي بتظهر نتيجة توقف أو انهيار الأوعية الدموية [1], [2]. وعلشان نقدر نفرق بينهم بدقة، أحيانًا بيكون صعب بالصورة وحدها في الأيام الأولى قبل اليوم الرابع أو الخامس من التحضير من غير فحص دقيق أو تكسير البيضة للتأكد (فحص التفريغ) [1]. وعشان البيضة دي كانت في الثلاجة وبره ظروف التفريغ الطبيعية، فظروف حفظها أثرت على صلاحيتها للفقس [3]. الأفضل دايمًا متابعة ظروف التخزين السليمة قبل الحضن لتجنب توقف نمو الأجنة [3]."
+        },
+        {
+          "user": "عندنا كام صورة في الداتا؟",
+          "intent": "dataset_stats",
+          "response_style": "concise_factual",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": false,
+          "provider_status": "deterministic",
+          "latency_ms": 1.2,
+          "word_count": 124,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": true,
+          "citations": [
+            "Dataset profile: data/dataset_profile.json"
+          ],
+          "follow_up_suggestions": [
+            "الموديل ده اتدرب على إيه؟",
+            "إيه تقييم الموديل على مجموعة الاختبار؟"
+          ],
+          "answer": "إحصائيات الداتا الموثّقة في المشروع تفرّق بوضوح بين نسختين:\n\n**1. الداتا المنظّفة الموجودة في المستودع (`data/datasets_clean.zip`):**\n- الإجمالي: **3,527 صورة** (توثيق صندوق واحد لكل صورة، عبر 1,255 مجموعة بعد إزالة التكرار القريب).\n- Training: **3,149 صورة** (`0`: 1,616 / `1`: 1,533) | Validation: **189 صورة** (`0`: 106 / `1`: 83) | Test: **189 صورة** (`0`: 106 / `1`: 83).\n- توزيع الكلاسات الخام الإجمالي: `class 0` = 1,828، `class 1` = 1,699 (وفق تسمية البيانات: Fertile=1,828 / Infertile=1,699؛ بينما وفق إعدادات التشغيل الحالية: Infertile=1,828 / Fertile=1,699).\n\n**2. الداتا الأصلية الموثّقة (Roboflow egg-candling v1, CC BY 4.0):**\n- الإجمالي الموثّق: **4,396 صورة** (Training: 3,077 | Validation: 879 | Test: 440).\n\nملاحظة: اختلاف ترتيب الكلاسات مبني على فحص بصري للفريق ولم يُراجع بعد من خبير دواجن."
+        },
+        {
+          "user": "الموديل ده شغال إزاي؟",
+          "intent": "model_architecture",
+          "response_style": "technical_detail",
+          "dialect": "egyptian_ar",
+          "wants_technical_details": true,
+          "provider_status": "ok",
+          "latency_ms": 7047.3,
+          "word_count": 149,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": true,
+          "citations": [
+            "[1] Candle knowledge base: Model architecture and training configuration",
+            "[2] Candle knowledge base: Class mapping discrepancy"
+          ],
+          "follow_up_suggestions": [
+            "عندنا كام صورة في الداتا؟",
+            "إزاي أصور البيضة صح؟"
+          ],
+          "answer": "يا فندم، الموديل شغال بنظام **YOLOv8n** (Ultralytics object detector)، وهو موديل خفيف ومخصص للكشف عن البيض وتصنيفه لحالتين (`Infertile` و `Fertile`) [1]. التفاصيل التقنية للتشغيل تشمل:\n- **حجم الإدخال والمعالجة:** الصور بيتم عمل لها Stretch-resize لأبعاد `640x640` بكسل بصيغة RGB بدون Letterboxing [1].\n- **عتبة الثقة (Confidence Threshold):** الموديل بيعتمد على `confidence_threshold = 0.25` كحد أدنى للاكتشاف [1].\n- **فلتر الخلفية المظلمة:** قبل ما الصورة تدخل على موديل YOLO، فيه شرط اسمه `min_dark_fraction_gate = 0.1` بيتحقق إن الصورة فيها خلفية مظلمة مناسبة للكاندلينج (عشان الموديل متدرب أساساً على صور بيض ومش بيقدر يرفض الصور العادية لوحده) [1].\n- **ملحوظة تخطيط الكلاسات (Class Mapping):** إعدادات التشغيل (`serving_config.py`) بتعمل تعيين `0 = 'Infertile'` و `1 = 'Fertile'` بناءً على فحص بصري للفريق، وده معكوس مقارنة بترتيب ملف التدريب (`data.yaml` اللي بيخلي `0 = 'Fertile'` و `1 = 'Infertile'`)، والترتيب الحالي معتمد على الفحص البصري مش مراجعة خبراء دواجن مستقلة [1], [2]."
+        }
+      ]
+    },
+    {
+      "conversation": "English_MultiFrame_Consistency",
+      "session_id": "eval_en_mf",
+      "turn_count": 4,
+      "mapping_mention_count": 1,
+      "total_leaked_internal_ids": 0,
+      "total_unsupported_attribution": 0,
+      "turns": [
+        {
+          "user": "Explain my current scan result clearly.",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1550.6,
+          "word_count": 120,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": true,
+          "citations": [
+            "[1] Candle knowledge base: Infertility vs early embryonic mortality",
+            "[2] Candle knowledge base: Image quality and candling accuracy factors",
+            "[3] Candle knowledge base: What to expect when candling by day"
+          ],
+          "follow_up_suggestions": [
+            "What should I do next with this egg?",
+            "How does the model work and what are its limits?",
+            "What is the difference between infertility and early embryo death?"
+          ],
+          "answer": "Your current scan has returned a provisional result of **Infertile** with a stable detector confidence of **85.4%** across all three analyzed frames [100% agreement]. Because this label assignment is currently awaiting independent poultry-expert confirmation, the result is classified as provisional and has not been fully accepted yet. Keep in mind that a clear-looking scan can sometimes reflect early embryonic death before day 4–5 rather than true lifelong infertility, as internal details can be difficult to distinguish on a single RGB photo [1], [2]. As a practical next step, consider verifying the egg with manual candling around incubation days 5 to 7—when a fertile egg typically reveals a clear network of blood vessels—or perform a breakout analysis if needed [1], [3]."
+        },
+        {
+          "user": "Are you sure?",
+          "intent": "current_scan",
+          "response_style": "short_confirmation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1159.4,
+          "word_count": 42,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [],
+          "follow_up_suggestions": [
+            "What should I do next with this egg?",
+            "How does the model work and what are its limits?",
+            "What is the difference between infertility and early embryo death?"
+          ],
+          "answer": "Yes, the detector achieved a stable confidence of **85.4%** across all three analyzed frames with complete agreement. However, please remember that YOLO provides an internal detection score rather than a guaranteed biological proof, and this provisional result is still awaiting full verification."
+        },
+        {
+          "user": "What were the exact per-frame and mean confidence percentages?",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1529.5,
+          "word_count": 62,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Scope and limits"
+          ],
+          "follow_up_suggestions": [
+            "What should I do next with this egg?",
+            "How does the model work and what are its limits?",
+            "What is the difference between infertility and early embryo death?"
+          ],
+          "answer": "The multi-frame analysis recorded a mean detector confidence of **85.4%** with complete 100% agreement across all three frames. Specifically, Frame 0 reached **85.1%**, Frame 1 reached **85.6%**, and Frame 2 reached **85.5%**, all pointing to the provisional label. As a practical next step, since AI detections are estimates [1], it is always best to verify important hatching decisions through traditional manual candling."
+        },
+        {
+          "user": "What causes chicken egg infertility?",
+          "intent": "infertility_causes",
+          "response_style": "scientific_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1610.2,
+          "word_count": 141,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Causes of egg infertility",
+            "[2] Candle knowledge base: Causes of early embryonic mortality",
+            "[3] Candle knowledge base: Infertility vs early embryonic mortality"
+          ],
+          "follow_up_suggestions": [
+            "Which incubation day is best for candling?",
+            "What temperature and humidity do eggs need?"
+          ],
+          "answer": "True infertility occurs when an egg is never fertilized before laying [1]. Several key reproductive and management factors contribute to infertile eggs, including an unsuitable rooster-to-hen mating ratio, aging breeders, low male fertility, and poor flock nutrition such as deficiencies in vitamin E, selenium, or general energy [1]. Additionally, environmental stresses like heat stress, seasonal declines in mating activity, social stress, and underlying flock health issues can significantly impair fertilization [1]. It is also important to distinguish true infertility from early embryonic mortality, where an egg was fertilized and began development before stopping prematurely due to storage errors, temperature fluctuations, or handling issues [2], [3]. Because a single candling photo often cannot differentiate true infertility from very early embryonic death without breakout analysis or multi-day checks, evaluating your breeder flock management and incubation handling practices is a vital next step [3]."
+        }
+      ]
+    },
+    {
+      "conversation": "Topic_Switching_Bilingual",
+      "session_id": "eval_topic_sw",
+      "turn_count": 3,
+      "mapping_mention_count": 0,
+      "total_leaked_internal_ids": 0,
+      "total_unsupported_attribution": 0,
+      "turns": [
+        {
+          "user": "Why isn't this scan accepted as final?",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1279.6,
+          "word_count": 95,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Frequently asked questions about Candle",
+            "[2] Candle knowledge base: Practical candling tips"
+          ],
+          "follow_up_suggestions": [
+            "What should I do next with this egg?",
+            "How does the model work and what are its limits?",
+            "What is the difference between infertility and early embryo death?"
+          ],
+          "answer": "Your scan result is currently inconclusive because the model's confidence score of 65% falls below our 80% acceptance threshold [1]. Additionally, the incubation stage and egg source are unknown, and the provisional label is awaiting final expert confirmation. For the most reliable check, try re-scanning your egg in a fully dark room with a focused light source against the shell, or verify it manually [2]. If the incubation stage is still very early (before about day 5), internal structures can be hard to see clearly, so re-checking in a few days is often helpful [2]."
+        },
+        {
+          "user": "What temperature and humidity do incubating eggs need?",
+          "intent": "incubation",
+          "response_style": "scientific_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1399.5,
+          "word_count": 105,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Chicken egg incubation timeline",
+            "[2] Candle knowledge base: Chicken egg incubation conditions",
+            "[3] Optimizing Fertility and Hatchability in Poultry Production, An Integrative Review of Key Factors and Best Practices"
+          ],
+          "follow_up_suggestions": [
+            "Which incubation day is best for candling?",
+            "What temperature and humidity do eggs need?"
+          ],
+          "answer": "Successful artificial incubation for chicken eggs typically lasts about 21 days [1], [2]. During the setter phase (days 1 to 18), the standard temperature is maintained around 37.5 to 37.8 degrees Celsius with a relative humidity of roughly 50 to 55 percent, along with regular egg turning to prevent the embryo from sticking to the membranes [2]. During the final lockdown phase (days 19 to 21), turning is stopped, and relative humidity is increased to approximately 65 to 75 percent to prevent membrane desiccation during pipping and hatching [2]. Maintaining these precise environmental parameters is essential for supporting optimal embryonic development and maximizing hatchability [3]."
+        },
+        {
+          "user": "Back to this egg: if I put a room-temp table egg under light, should I rely on the scan?",
+          "intent": "current_scan",
+          "response_style": "scan_explanation",
+          "dialect": "en",
+          "wants_technical_details": false,
+          "provider_status": "ok",
+          "latency_ms": 1439.9,
+          "word_count": 96,
+          "leaked_internal_ids": [],
+          "unsupported_attribution_hits": 0,
+          "mapping_mentioned": false,
+          "citations": [
+            "[1] Candle knowledge base: Image quality and candling accuracy factors",
+            "[2] Candle knowledge base: Practical candling tips"
+          ],
+          "follow_up_suggestions": [
+            "What should I do next with this egg?",
+            "How does the model work and what are its limits?",
+            "What is the difference between infertility and early embryo death?"
+          ],
+          "answer": "Since this egg is a table egg from room temperature and hasn't undergone proper incubation, you should not rely on this scan as definitive biological proof of fertility [1]. Candling accuracy depends heavily on proper incubation stage and lighting conditions, and checking eggs too early or outside standard incubation can look unclear [2], [1]. Because the model's confidence is at 65% (below our 80% acceptance threshold), this result is inconclusive. For a reliable assessment, place the eggs in an incubator for at least 5 to 7 days before candling again in a fully dark room [2]."
+        }
+      ]
+    }
+  ]
+}

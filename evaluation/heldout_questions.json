@@ -1,0 +1,114 @@
+[
+  {
+    "id": "ho_01",
+    "language": "ar",
+    "question": "إيه العوامل اللي بتخلي نسبة الخصوبة في قطيع الدجاج ضعيفة؟",
+    "relevant_keywords": ["fertility", "breeder", "mating", "nutrition", "heat"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_02",
+    "language": "ar",
+    "question": "لو شفت دايرة دم حمرا جوة البيضة أثناء الفحص بالضوء ده معناه إيه؟",
+    "relevant_keywords": ["blood ring", "embryo", "died", "early"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_03",
+    "language": "ar",
+    "question": "ليه ممكن البيضة الملقحة يموت فيها الجنين في الأيام الأولى؟",
+    "relevant_keywords": ["mortality", "storage", "temperature", "turning", "bacteria"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_04",
+    "language": "ar",
+    "question": "هل ينفع أفحص البيض قبل اليوم الخامس وأعتمد على النتيجة؟",
+    "relevant_keywords": ["day 5", "early", "unclear", "days later"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_05",
+    "language": "ar",
+    "question": "المفروض أقلب البيض في الفقاسة وأوقف التقليب إمتى قبل الفقس؟",
+    "relevant_keywords": ["turning", "18", "lockdown", "humidity"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_06",
+    "language": "ar",
+    "question": "إزاي أحفظ بيض التفريخ قبل ما أدخله المفرخة؟",
+    "relevant_keywords": ["storage", "12 to 16", "cool", "7 days"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_07",
+    "language": "ar",
+    "question": "تأثير لون القشرة البني أو السميك على دقة الفحص الضوئي إيه؟",
+    "relevant_keywords": ["brown", "dark-shelled", "shell", "light"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_08",
+    "language": "ar",
+    "question": "في الأسبوع التاني من الحضانة شكل الجنين بيبان إزاي في الكشاف؟",
+    "relevant_keywords": ["10 to 14", "air cell", "dark mass", "vessel"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_09",
+    "language": "en",
+    "question": "Why can candling very early in incubation mislead a hatchery operator?",
+    "relevant_keywords": ["day 5", "early", "unclear", "doubtful"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_10",
+    "language": "en",
+    "question": "How do breeder flock age and male-to-female ratio influence hatchability?",
+    "relevant_keywords": ["rooster", "mating", "age", "breeder", "fertility"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_11",
+    "language": "en",
+    "question": "What environmental mistakes during storage or setting kill young chick embryos?",
+    "relevant_keywords": ["storage", "temperature", "ventilation", "turning", "mortality"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_12",
+    "language": "en",
+    "question": "Does the Candle detector reject non-egg photos automatically without preprocessing?",
+    "relevant_keywords": ["non-egg", "dark", "heuristic", "background", "min_dark_frac"],
+    "expected_topics": ["core"]
+  },
+  {
+    "id": "ho_13",
+    "language": "en",
+    "question": "What visual cues distinguish a developing embryo from an unfertilized clear egg?",
+    "relevant_keywords": ["dark spot", "blood vessels", "clear", "glow"],
+    "expected_topics": ["core", "fertility"]
+  },
+  {
+    "id": "ho_14",
+    "language": "en",
+    "question": "Which imaging modalities and defects are explicitly outside Candle's current phase?",
+    "relevant_keywords": ["hyperspectral", "thermal", "cracks", "freshness"],
+    "expected_topics": ["core"]
+  },
+  {
+    "id": "ho_15",
+    "language": "en",
+    "question": "Why should a detector score under 0.60 trigger manual re-checking?",
+    "relevant_keywords": ["60%", "low confidence", "manual", "re-scan", "probability"],
+    "expected_topics": ["core"]
+  },
+  {
+    "id": "ho_16",
+    "language": "ar",
+    "question": "إيه العلامات اللي بتظهر في اليوم 18 قبل خروج الكتكوت؟",
+    "relevant_keywords": ["18 to 21", "mostly dark", "air cell", "chick"],
+    "expected_topics": ["core", "fertility"]
+  }
+]
