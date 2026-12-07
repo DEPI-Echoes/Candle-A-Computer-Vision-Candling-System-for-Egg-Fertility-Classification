@@ -153,6 +153,7 @@ activemq-data/
 .env
 .envrc
 .venv
+.venv-candle
 env/
 venv/
 ENV/
@@ -222,6 +223,9 @@ data/roboflow/
 *.zip
 data/datasets_clean/
 
-runs/
-*.pt
 train_log.txt
+
+# --- Candle project: large / generated files (do not commit) ---
+/runs/
+/weights/
+*.pt
