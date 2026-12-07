@@ -219,6 +219,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+data/roboflow/
+*.zip
+data/datasets_clean/
+
+train_log.txt
 
 # --- Candle project: large / generated files (do not commit) ---
 /runs/
