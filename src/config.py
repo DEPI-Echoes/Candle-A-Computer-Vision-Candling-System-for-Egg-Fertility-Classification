@@ -5,7 +5,7 @@ or "/content/...". Paths are computed from this file's own location, so they are
 Python from or which OS you are on.
 
 Override any location with an environment variable (useful on Colab/Drive):
-    CANDLE_DATASET_DIR   folder that contains train/ valid/ test/ (and the dataset's data.yaml)
+    CANDLE_DATASET_DIR   folder that contains train/ val/ test/ (and the dataset's data.yaml)
     CANDLE_RUNS_DIR      where training outputs are written
     CANDLE_WEIGHTS_DIR   where weight files are kept
 
@@ -31,7 +31,7 @@ def _path_from_env(name: str, default: Path) -> Path:
 
 # ------------------------------------------------------------------- locations
 # Default layout (data/, runs/ and weights/ are git-ignored; see .gitignore):
-#   <repo>/data/datasets_clean/{train,valid,test}/{images,labels} + data.yaml   <- the cleaned dataset the model was trained on
+#   <repo>/data/datasets_clean/{train,val,test}/{images,labels} + data.yaml   <- the cleaned dataset the model was trained on
 #   <repo>/runs/      training outputs
 #   <repo>/weights/   .pt files (the web app loads weights/best.pt)
 DATA_DIR: Path = PROJECT_ROOT / "data"
@@ -56,8 +56,8 @@ DATA_YAML_PATH: Path = DATASET_DIR / "data_portable.yaml"
 CLASS_NAMES = ("Infertile", "Fertile")
 NUM_CLASSES: int = len(CLASS_NAMES)
 
-# Folder names inside DATASET_DIR (Roboflow export uses "valid", not "val").
-SPLITS = ("train", "valid", "test")
+# Folder names inside DATASET_DIR (datasets_clean uses "val").
+SPLITS = ("train", "val", "test")
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 
 # ------------------------------------------------------------ training settings

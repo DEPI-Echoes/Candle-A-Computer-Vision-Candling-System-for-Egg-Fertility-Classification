@@ -1,55 +1,42 @@
-# Candle — Intelligence Through Light
+# Candle: AI egg candling for chicken-egg fertility (DEPI graduation project)
 
-Candle is an AI-powered computer vision candling system for **chicken egg fertility classification**, backed by a bilingual (English, Modern Standard Arabic, Egyptian Arabic) Hybrid RAG scientific assistant and verified dataset/model intelligence. Developed for the Digital Egypt Pioneers Initiative (DEPI).
+Photo -> **YOLOv8n** finds the egg and says Fertile / Infertile -> React UI.
+A bilingual RAG assistant (Gemini) answers questions about candling and the project.
 
-## Highlights
-- **Modern React + TypeScript + Vite Frontend (`frontend/`):** 7 integrated workspaces (`Overview`, `Scan Studio`, `AI Assistant`, `Scan History`, `Analytics`, `Model & Dataset`, `Settings`) with custom SVG brand identity, Obsidian Dark & Daylight themes, English/Arabic RTL support, Framer Motion transitions, and Recharts telemetry. Served directly by FastAPI from `frontend/dist`.
-- **YOLOv8n Candling Detector (`weights/best.pt`):** 640×640 RGB detection with bounding-box overlay, dark-background candling gate (`CANDLE_MIN_DARK_FRAC`), OpenCV image quality diagnostics, real vs. mock mode transparency, and explicit disclosure of provisional class mapping.
-- **Multilingual Hybrid RAG (`src/rag/`, `src/assistant/`):** `intfloat/multilingual-e5-small` CPU embeddings + Arabic-normalized BM25 fused via Reciprocal Rank Fusion over 1,868 chunks, combined with deterministic Python tools for exact dataset (`3,527` cleaned / `4,396` original) and model evaluation facts, grounded Gemini generation, citation validation, and safety guardrails.
-- **Legacy Streamlit UI (`ui/app.py`):** CSS startup crash fixed via static [ui/assets/styles.css](ui/assets/styles.css) + [ui/styles.py](ui/styles.py) CSS variables; kept functional for embedded/Streamlit deployments.
+## Setup (Windows, once)
+Needs Python 3.11 and Node.js. Run in the repository root (Command Prompt):
 
-## Quick Start (Windows)
+    py -3.11 -m venv .venv
+    .venv\Scripts\activate
+    pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+    pip install -r requirements.txt
+    copy .env.example .env
+    cd frontend && npm.cmd install && npm.cmd run build && cd ..
 
-```bat
-py -3.11 -m venv .venv
-.\.venv\Scripts\activate
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements-app.txt -r requirements-model.txt -r requirements-dev.txt
-copy .env.example .env
-```
+Skip `copy` if you already have `.env`. Put `GEMINI_API_KEY` in it.
 
-Set `GEMINI_API_KEY` in `.env` (never commit `.env`), build the frontend if modified, and start the server:
+## Model file (not in git: share it by Drive)
+    weights\best.pt
 
-```bat
-cd frontend && npm.cmd install && npm.cmd run build && cd ..
-run_dev.bat
-```
+## Run
+    run_dev.bat             then open http://127.0.0.1:8000
 
-Or start manually:
-```bat
-.\.venv\Scripts\python.exe -m uvicorn api.main:app --port 8000
-```
-- **Web App (React UI):** `http://127.0.0.1:8000`
-- **API Docs (Swagger):** `http://127.0.0.1:8000/docs`
-- **Health Endpoint:** `http://127.0.0.1:8000/health`
-- **Optional Legacy Streamlit UI:** `.\.venv\Scripts\python.exe -m streamlit run ui/app.py`
+`/health` must show `"mode": "model"`.
 
-## Tests & Evaluations
+## Hand annotations (bounding boxes)
+    data\kaggle_annotated\train\images\   train\labels\
+    data\kaggle_annotated\val\images\     val\labels\
+    data\kaggle_annotated\test\images\    test\labels\
 
-```bat
-.\.venv\Scripts\python.exe -m pytest -v
-.\.venv\Scripts\python.exe -m evaluation.evaluate_model
-.\.venv\Scripts\python.exe -m evaluation.generate_contact_sheet
-.\.venv\Scripts\python.exe -m evaluation.evaluate_retrieval
-.\.venv\Scripts\python.exe -m evaluation.evaluate_heldout_retrieval
-.\.venv\Scripts\python.exe -m evaluation.evaluate_chatbot
-.\.venv\Scripts\python.exe -m evaluation.evaluate_live_gemini
-.\.venv\Scripts\python.exe -m evaluation.evaluate_conversations
-```
+Each image has a `.txt` with the same name. Class 0 = infertile, 1 = fertile.
+`test` is the Kaggle test folder; `val` is about 15% taken from Kaggle train.
 
-## Documentation
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — End-to-end backend, RAG, CV, and frontend architecture
-- [docs/UI_REDESIGN_REPORT.md](docs/UI_REDESIGN_REPORT.md) — Frontend decision, design tokens, pages, and motion system
-- [docs/CHATBOT_IMPLEMENTATION.md](docs/CHATBOT_IMPLEMENTATION.md) — Hybrid RAG, tools, guardrails, and evaluation details
-- [docs/FINAL_VALIDATION_REPORT.md](docs/FINAL_VALIDATION_REPORT.md) — Measured test, model, Gemini, and retrieval benchmarks
-- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — End-user guide for scanning, AI chat, and troubleshooting
+Check the folders, then train (Command Prompt):
+
+    set CANDLE_DATASET_DIR=data\kaggle_annotated
+    python -m src.data.data_loader
+    yolo detect train data=data/kaggle_annotated/data_portable.yaml model=yolov8n.pt epochs=100 patience=15 imgsz=640
+
+`data\` is gitignored: use `git add -f data/kaggle_annotated` to commit it.
+
+Dataset: E. J. Flores, "Chicken Egg Fertility", Kaggle, 2025. Paper: ETASR 16(1), 31618-31623, 2026.
