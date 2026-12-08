@@ -23,20 +23,19 @@ Skip `copy` if you already have `.env`. Put `GEMINI_API_KEY` in it.
 
 `/health` must show `"mode": "model"`.
 
-## Hand annotations (bounding boxes)
-    data\kaggle_annotated\train\images\   train\labels\
-    data\kaggle_annotated\val\images\     val\labels\
-    data\kaggle_annotated\test\images\    test\labels\
+## Hand annotations (DigitalSreeni)
+Export each project as **YOLO (v5+)**, validation split **0**, into its own folder:
 
-Each image has a `.txt` with the same name. Class 0 = infertile, 1 = fertile.
-`test` is the Kaggle test folder; `val` is about 15% taken from Kaggle train.
+    data\sreeni_export\train_<your name>\
+    data\sreeni_export\test_<your name>\
 
-Check the folders, then train (Command Prompt):
+Class names must be `infertile` and `fertile`. Then convert, check and train (Command Prompt):
 
+    python convert_annotations.py
     set CANDLE_DATASET_DIR=data\kaggle_annotated
     python -m src.data.data_loader
     yolo detect train data=data/kaggle_annotated/data_portable.yaml model=yolov8n.pt epochs=100 patience=15 imgsz=640
 
-`data\` is gitignored: use `git add -f data/kaggle_annotated` to commit it.
+`data\` is gitignored: use `git add -f data/sreeni_export/*/labels data/sreeni_export/*/data.yaml` to commit labels.
 
 Dataset: E. J. Flores, "Chicken Egg Fertility", Kaggle, 2025. Paper: ETASR 16(1), 31618-31623, 2026.
