@@ -33,7 +33,7 @@ def validate_dataset(dataset_dir: Path = DATASET_DIR) -> Dict[str, int]:
     if not dataset_dir.is_dir():
         raise DatasetError(
             f"Dataset folder not found: {dataset_dir}\n"
-            "Put the dataset there (it must contain train/, valid/, test/), "
+            "Put the dataset there (it must contain train/, val/, test/), "
             "or set the environment variable CANDLE_DATASET_DIR to its location."
         )
 
