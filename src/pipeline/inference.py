@@ -182,10 +182,25 @@ class EggDetector:
             elif isinstance(names, (list, tuple)):
                 self.embedded_names = {i: str(v) for i, v in enumerate(names)}
             self.model.predict(np.zeros((self.img_size, self.img_size, 3), np.uint8), imgsz=self.img_size, verbose=False)  # warm-up
-            if CLASSIFIER_PATH.is_file():    # second stage: YOLO finds the egg, this model decides its class
-                self.classifier = YOLO(str(CLASSIFIER_PATH))
+            if CLASSIFIER_PATH.is_file():
+                import torch
+                import torch.nn as nn
+                from torchvision import models, transforms
+
+                self._device = "cuda" if torch.cuda.is_available() else "cpu"
+                ckpt = torch.load(str(CLASSIFIER_PATH), map_location=self._device, weights_only=True)
+                self._clf_classes = ckpt["classes"]
+                clf = models.efficientnet_b0()
+                clf.classifier[1] = nn.Linear(clf.classifier[1].in_features, len(self._clf_classes))
+                clf.load_state_dict(ckpt["model"])
+                self.classifier = clf.to(self._device).eval()
+                self._clf_tf = transforms.Compose([
+                    transforms.Resize((224, 224)),
+                    transforms.ToTensor(),
+                    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+                ])
                 self.model_version += f"+{CLASSIFIER_PATH.name}"
-                self.embedded_names = dict(enumerate(CLASS_NAMES))   # class names now come from the classifier
+                self.embedded_names = dict(enumerate(CLASS_NAMES))
             elif len(self.embedded_names) == 1:
                 raise RuntimeError(f"This detector only finds eggs. Put the classifier at {CLASSIFIER_PATH}")
 
@@ -210,16 +225,28 @@ class EggDetector:
 
     # -------------------------------------------------------------- classifier
     def _classify(self, image_bgr: np.ndarray, det: Detection) -> Detection:
-        """Replace the detector's class with the classifier's answer for the cropped egg."""
+        """Replace the detector's class with the EfficientNet classifier's answer for the cropped egg."""
+        import torch
+
+        h, w = image_bgr.shape[:2]
         x1, y1, x2, y2 = det.box_xyxy
-        if x2 <= x1 or y2 <= y1:
+        bw, bh = x2 - x1, y2 - y1
+        pad = 0.05
+        px1, py1 = max(int(x1 - bw * pad), 0), max(int(y1 - bh * pad), 0)
+        px2, py2 = min(int(x2 + bw * pad), w), min(int(y2 + bh * pad), h)
+        if px2 <= px1 or py2 <= py1:
             return det
-        crop = cv2.resize(image_bgr[y1:y2, x1:x2], (224, 224))   # same size as in train_classifier.py
-        with self._lock:
-            probs = self.classifier.predict(crop, imgsz=224, verbose=False)[0].probs
-        # Match by NAME: the classifier numbers its classes alphabetically (fertile=0), the app uses Infertile=0.
-        class_id = CLASS_NAMES.index(self.classifier.names[probs.top1].capitalize())
-        return Detection(CLASS_NAMES[class_id], class_id, float(probs.top1conf), det.box_xyxy)
+
+        crop_rgb = cv2.cvtColor(image_bgr[py1:py2, px1:px2], cv2.COLOR_BGR2RGB)
+        tensor = self._clf_tf(Image.fromarray(crop_rgb)).unsqueeze(0).to(self._device)
+
+        with self._lock, torch.no_grad():
+            probs = torch.softmax(self.classifier(tensor), dim=1)[0].cpu()
+
+        idx = int(probs.argmax().item())
+        pred_label = self._clf_classes[idx].capitalize()
+        class_id = CLASS_NAMES.index(pred_label)
+        return Detection(CLASS_NAMES[class_id], class_id, float(probs[idx].item()), det.box_xyxy)
 
     # -------------------------------------------------------------------- real
     def _predict_real_all(
