@@ -38,4 +38,9 @@ Class names must be `infertile` and `fertile`. Then convert, check and train (Co
 
 `data\` is gitignored: use `git add -f data/sreeni_export/*/labels data/sreeni_export/*/data.yaml` to commit labels.
 
+## Classifier
+The detector finds the egg; `weights\classifier.pt` decides Fertile / Infertile.
+Unzip `datasets_merged.zip` into `data\`, then run `python train_classifier.py` (a GPU is strongly advised).
+A one-class detector will not start without the classifier.
+
 Dataset: E. J. Flores, "Chicken Egg Fertility", Kaggle, 2025. Paper: ETASR 16(1), 31618-31623, 2026.

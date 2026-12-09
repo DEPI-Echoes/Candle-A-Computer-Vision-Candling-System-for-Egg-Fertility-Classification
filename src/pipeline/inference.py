@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from src.serving_config import CLASS_NAMES, CONF_THRESHOLD, IMG_SIZE, NMS_IOU_THRESHOLD
+from src.serving_config import CLASS_NAMES, CLASSIFIER_PATH, CONF_THRESHOLD, IMG_SIZE, NMS_IOU_THRESHOLD
 
 # BGR colours for drawing
 COLOURS = {"Fertile": (80, 175, 76), "Infertile": (0, 140, 255)}
@@ -164,6 +164,7 @@ class EggDetector:
         self.model_version: str = "mock"
         self.embedded_names: dict[int, str] = {}
         self.model = None
+        self.classifier = None
         self._lock = threading.Lock()        # one prediction at a time (live thread + snapshot can overlap)
         self.mock = force_mock or not self.weights_path.is_file()
         if not self.mock:
@@ -181,6 +182,12 @@ class EggDetector:
             elif isinstance(names, (list, tuple)):
                 self.embedded_names = {i: str(v) for i, v in enumerate(names)}
             self.model.predict(np.zeros((self.img_size, self.img_size, 3), np.uint8), imgsz=self.img_size, verbose=False)  # warm-up
+            if CLASSIFIER_PATH.is_file():    # second stage: YOLO finds the egg, this model decides its class
+                self.classifier = YOLO(str(CLASSIFIER_PATH))
+                self.model_version += f"+{CLASSIFIER_PATH.name}"
+                self.embedded_names = dict(enumerate(CLASS_NAMES))   # class names now come from the classifier
+            elif len(self.embedded_names) == 1:
+                raise RuntimeError(f"This detector only finds eggs. Put the classifier at {CLASSIFIER_PATH}")
 
     # ------------------------------------------------------------------ public
     def predict(self, image_bgr: np.ndarray, conf_override: Optional[float] = None) -> Optional[Detection]:
@@ -200,6 +207,19 @@ class EggDetector:
             if self.mock
             else self._predict_real_all(image_bgr, conf_override=conf_override, iou_override=iou_override)
         )
+
+    # -------------------------------------------------------------- classifier
+    def _classify(self, image_bgr: np.ndarray, det: Detection) -> Detection:
+        """Replace the detector's class with the classifier's answer for the cropped egg."""
+        x1, y1, x2, y2 = det.box_xyxy
+        if x2 <= x1 or y2 <= y1:
+            return det
+        crop = cv2.resize(image_bgr[y1:y2, x1:x2], (224, 224))   # same size as in train_classifier.py
+        with self._lock:
+            probs = self.classifier.predict(crop, imgsz=224, verbose=False)[0].probs
+        # Match by NAME: the classifier numbers its classes alphabetically (fertile=0), the app uses Infertile=0.
+        class_id = CLASS_NAMES.index(self.classifier.names[probs.top1].capitalize())
+        return Detection(CLASS_NAMES[class_id], class_id, float(probs.top1conf), det.box_xyxy)
 
     # -------------------------------------------------------------------- real
     def _predict_real_all(
@@ -240,6 +260,8 @@ class EggDetector:
                 label = CLASS_NAMES[cls_id] if 0 <= cls_id < len(CLASS_NAMES) else f"class_{cls_id}"
                 raw_out.append(Detection(label, cls_id, float(res.boxes.conf[i]), box))
             deduped, _ = deduplicate_detections(raw_out, iou_threshold=max(0.50, eff_iou))
+            if self.classifier is not None:
+                deduped = [self._classify(image_bgr, d) for d in deduped]
             return deduped
 
         if getattr(res, "probs", None) is not None:                # classification model
