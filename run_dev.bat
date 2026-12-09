@@ -13,7 +13,16 @@ if not exist ".env" (
 )
 
 if not exist "frontend\dist\index.html" (
-    echo [WARN] frontend\dist not found. Building React frontend or run: cd frontend ^&^& npm.cmd run build
+    echo Building the React UI for the first time, this needs Node.js ...
+    pushd frontend
+    call npm.cmd install
+    call npm.cmd run build
+    popd
+)
+if not exist "frontend\dist\index.html" (
+    echo [ERROR] The UI build failed. Read the messages above.
+    pause
+    exit /b 1
 )
 
 netstat -ano | findstr ":8000 " | findstr "LISTENING" >nul 2>&1
@@ -30,5 +39,6 @@ echo   API Docs : http://127.0.0.1:8000/docs
 echo   Health   : http://127.0.0.1:8000/health
 echo.
 start "Candle Server (:8000)" cmd /k "%PY_CMD% -m uvicorn api.main:app --port 8000"
-timeout /t 4 >nul
+echo Waiting for the models to load. If the page does not open, reload it.
+timeout /t 20 >nul
 start "" http://127.0.0.1:8000

@@ -1,2 +1,0 @@
-# Install ONLY when Roqaya's .pt weights are ready (big download: includes PyTorch)
-ultralytics>=8.3

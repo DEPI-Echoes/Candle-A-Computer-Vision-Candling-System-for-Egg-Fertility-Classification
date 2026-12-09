@@ -31,6 +31,7 @@ def _flag(name: str, default: bool = False) -> bool:
 
 
 WEIGHTS_PATH: Path = Path(os.environ.get("CANDLE_MODEL_PATH", WEIGHTS_DIR / "best.pt"))
+CLASSIFIER_PATH: Path = Path(os.environ.get("CANDLE_CLASSIFIER_PATH", WEIGHTS_DIR / "classifier.pt"))
 FORCE_MOCK: bool = _flag("CANDLE_MOCK", False)
 DEFAULT_ANALYSIS_MODE: str = os.environ.get("CANDLE_ANALYSIS_MODE", "flexible").strip().lower()
 DEFAULT_EGG_SCAN_MODE: str = os.environ.get("CANDLE_EGG_SCAN_MODE", "single").strip().lower()
