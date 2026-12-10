@@ -1,4 +1,4 @@
-"""Shared prediction service supporting Flexible, Scientific, and Debug analysis modes."""
+"""Shared prediction service for the two-stage Candle pipeline (single-egg focus)."""
 from __future__ import annotations
 
 import base64
@@ -11,7 +11,13 @@ from typing import Any, Dict, List, Optional
 import cv2
 
 from src.explainability.image_quality import assess_image_quality
-from src.pipeline.class_mapping import PROVISIONAL_SERVING_CLASS_NAMES, resolve_class_mapping
+from src.pipeline.class_mapping import (
+    CLASSIFIER_CLASS_NAMES,
+    CLASSIFIER_MAPPING_WARNING,
+    PROVISIONAL_SERVING_CLASS_NAMES,
+    resolve_class_mapping,
+    resolve_classifier_mapping,
+)
 from src.pipeline.decision_engine import (
     AnalysisMode,
     DecisionStatus,
@@ -25,7 +31,6 @@ from src.serving_config import (
     CONF_THRESHOLD,
     DEBUG_CANDIDATE_CONF_THRESHOLD,
     DEFAULT_ANALYSIS_MODE,
-    DEFAULT_EGG_SCAN_MODE,
     FLEXIBLE_CONF_THRESHOLD,
     MAX_UPLOAD_MB,
     MIN_DARK_FRAC,
@@ -36,17 +41,79 @@ from src.serving_config import (
 MAX_MULTIFRAME_FRAMES = 5
 
 
-def normalize_egg_scan_mode(egg_scan_mode: Optional[str]) -> str:
-    val = str(egg_scan_mode or DEFAULT_EGG_SCAN_MODE).strip().lower()
-    return "multiple" if val in ("multiple", "multi", "multi_egg") else "single"
+def normalize_egg_scan_mode(egg_scan_mode: Optional[str] = None) -> str:
+    """User-facing multiple-egg mode is removed; always enforce single-egg analysis."""
+    return "single"
+
+
+def _det_conf(d: Any) -> Optional[float]:
+    val = getattr(d, "detection_confidence", None)
+    if val is not None:
+        return float(val)
+    c = getattr(d, "confidence", None)
+    return float(c) if c is not None else None
+
+
+def _clf_status(d: Any) -> str:
+    return str(getattr(d, "classification_status", "classified") or "classified")
+
+
+def _clf_conf(d: Any) -> Optional[float]:
+    if _clf_status(d) == "unavailable":
+        return None
+    val = getattr(d, "classification_confidence", None)
+    if val is not None:
+        return float(val)
+    c = getattr(d, "confidence", None)
+    return float(c) if c is not None else None
+
+
+def _resolve_det_mapping(detector: EggDetector, d: Any) -> Dict[str, Any]:
+    status = _clf_status(d)
+    if status == "unavailable":
+        return {
+            "raw_class_id": None,
+            "provisional_label": None,
+            "checkpoint_label": None,
+            "mapping_verified": False,
+            "mapping_warning": CLASSIFIER_MAPPING_WARNING,
+        }
+    clf_classes = getattr(detector, "_clf_classes", None) or None
+    if getattr(detector, "classifier_loaded", False) or getattr(d, "classifier_class_id", None) is not None or status == "mock":
+        cid = getattr(d, "classifier_class_id", None)
+        if cid is None:
+            cid = getattr(d, "class_id", None)
+        return resolve_classifier_mapping(cid, classifier_classes=clf_classes)
+    # Fallback only for unit-test stub detectors without classifier attributes
+    cid = getattr(d, "class_id", 0)
+    return resolve_class_mapping(int(cid if cid is not None else 0), checkpoint_names=getattr(detector, "embedded_names", None))
 
 
 def _version_fields(detector: EggDetector) -> Dict[str, Any]:
+    is_mock = bool(getattr(detector, "mock", False))
+    det_sha = getattr(detector, "detector_sha256", None) or getattr(detector, "weights_sha256", None)
+    det_ver = getattr(detector, "detector_version", None) or ("mock" if is_mock else WEIGHTS_PATH.name)
+    clf_loaded = bool(getattr(detector, "classifier_loaded", False))
+    clf_sha = getattr(detector, "classifier_sha256", None)
+    clf_ver = getattr(detector, "classifier_version", None) or ("mock-effnet-b0" if is_mock else None)
+    clf_classes = getattr(detector, "_clf_classes", None)
+    if clf_loaded or is_mock:
+        names_map = {
+            str(i): str(c).capitalize()
+            for i, c in enumerate(clf_classes if clf_classes else CLASSIFIER_CLASS_NAMES)
+        }
+    else:
+        names_map = {str(i): n for i, n in enumerate(PROVISIONAL_SERVING_CLASS_NAMES)}
+
     return {
-        "model_identifier": "mock" if detector.mock else WEIGHTS_PATH.name,
-        "model_sha256": getattr(detector, "weights_sha256", None),
-        "model_version": getattr(detector, "model_version", "mock" if detector.mock else WEIGHTS_PATH.name),
-        "class_mapping_used": {str(i): n for i, n in enumerate(PROVISIONAL_SERVING_CLASS_NAMES)},
+        "model_identifier": "mock" if is_mock else WEIGHTS_PATH.name,
+        "model_sha256": det_sha,
+        "model_version": getattr(detector, "model_version", det_ver),
+        "detector_version": det_ver,
+        "detector_sha256": det_sha,
+        "classifier_version": clf_ver,
+        "classifier_sha256": clf_sha,
+        "class_mapping_used": names_map,
     }
 
 
@@ -92,26 +159,26 @@ def _overlay_label_and_colour(
     raw_class_id: Optional[int],
     confidence: Optional[float],
     analysis_mode: str = AnalysisMode.FLEXIBLE.value,
-    index: Optional[int] = None,
-    total_detected: int = 1,
+    classification_available: bool = True,
 ):
+    if not classification_available or provisional is None:
+        return "Egg detected (unclassified)", (45, 191, 240)
     pct = f"{(confidence or 0) * 100:.0f}%"
-    prefix = f"#{index + 1} " if (index is not None and total_detected > 1) else ""
     if analysis_mode in (AnalysisMode.FLEXIBLE.value, AnalysisMode.DEBUG.value):
         colour = COLOURS.get(provisional or "", (45, 191, 240))
-        return f"{prefix}{provisional} {pct}", colour
+        return f"{provisional} {pct}", colour
 
     if decision_status == DecisionStatus.FERTILE_PREDICTION.value:
-        return f"{prefix}Fertile {pct}", (80, 175, 76)
+        return f"Fertile {pct}", (80, 175, 76)
     if decision_status == DecisionStatus.INFERTILE_PREDICTION.value:
-        return f"{prefix}Infertile {pct}", (0, 140, 255)
+        return f"Infertile {pct}", (0, 140, 255)
     if decision_status == DecisionStatus.UNVERIFIED_MAPPING.value:
-        return f"{prefix}Provisional {provisional}? (raw {raw_class_id}) {pct}", (45, 191, 240)
+        return f"Provisional {provisional}? (raw {raw_class_id}) {pct}", (45, 191, 240)
     if decision_status == DecisionStatus.POOR_IMAGE_QUALITY.value:
-        return f"{prefix}Poor Quality (raw {raw_class_id}) {pct}", (90, 90, 235)
+        return f"Poor Quality (raw {raw_class_id}) {pct}", (90, 90, 235)
     if decision_status == DecisionStatus.UNSUPPORTED_CONDITIONS.value:
-        return f"{prefix}Unsupported (raw {raw_class_id}) {pct}", (90, 135, 245)
-    return f"{prefix}Inconclusive (raw {raw_class_id}) {pct}", (60, 170, 245)
+        return f"Unsupported (raw {raw_class_id}) {pct}", (90, 135, 245)
+    return f"Inconclusive (raw {raw_class_id}) {pct}", (60, 170, 245)
 
 
 def _format_summary_message(
@@ -121,18 +188,18 @@ def _format_summary_message(
     confidence: Optional[float],
     confidence_level: str,
     analysis_mode: str,
-    detected_count: int = 1,
+    classification_available: bool = True,
 ) -> str:
+    if not classification_available or decision_status == DecisionStatus.CLASSIFICATION_UNAVAILABLE.value:
+        return "Egg detected, but fertility classification is unavailable because the EfficientNet-B0 classifier could not process the ROI."
+
     pct = f"{(confidence or 0) * 100:.0f}%"
-    extra = f" Detected {detected_count} eggs." if detected_count > 1 else ""
     if analysis_mode in (AnalysisMode.FLEXIBLE.value, AnalysisMode.DEBUG.value):
         if confidence_level == "high":
-            base = f"High-confidence provisional prediction: {provisional} ({pct})."
-        elif confidence_level == "moderate":
-            base = f"Moderate-confidence prediction ({provisional}, {pct}). A clearer candling image may improve reliability."
-        else:
-            base = f"Low-confidence prediction ({provisional}, {pct}). Re-scanning with clearer lighting may improve reliability."
-        return f"{base}{extra}".strip()
+            return f"High-confidence provisional prediction: {provisional} ({pct})."
+        if confidence_level == "moderate":
+            return f"Moderate-confidence prediction ({provisional}, {pct}). A clearer candling image may improve reliability."
+        return f"Low-confidence prediction ({provisional}, {pct}). Re-scanning with clearer lighting may improve reliability."
 
     if decision_status == DecisionStatus.FERTILE_PREDICTION.value:
         return f"Fertile ({pct} confidence)"
@@ -153,7 +220,9 @@ def run_prediction(
     egg_metadata: Optional[Dict[str, Any]] = None,
     analysis_mode: Optional[str] = DEFAULT_ANALYSIS_MODE,
     conf_threshold: Optional[float] = None,
-    egg_scan_mode: Optional[str] = DEFAULT_EGG_SCAN_MODE,
+    egg_scan_mode: Optional[str] = "single",
+    include_annotated: bool = True,
+    input_mode: Optional[str] = None,
 ) -> dict:
     image = _decode_validated(data)
     h, w = image.shape[:2]
@@ -164,7 +233,9 @@ def run_prediction(
     scan_timestamp = datetime.now(timezone.utc).isoformat()
     vfields = _version_fields(detector)
 
-    # Strict Scientific Mode keeps the pre-YOLO dark-background gate; Flexible & Debug analyze the full valid image
+    def _maybe_b64(img_bgr) -> str:
+        return base64.b64encode(encode_jpeg(img_bgr)).decode() if include_annotated else ""
+
     if mode == AnalysisMode.SCIENTIFIC.value and not looks_like_candling(image):
         quality = assess_image_quality(image, analysis_mode=mode)
         decision = evaluate_decision(
@@ -183,6 +254,15 @@ def run_prediction(
             detected=False,
             prediction=None,
             confidence=None,
+            detection_confidence=None,
+            classification_confidence=None,
+            classifier_class_id=None,
+            classifier_probabilities=None,
+            classification_status="not_run",
+            classification_error=None,
+            detector_ms=0.0,
+            classifier_ms=0.0,
+            input_mode=input_mode,
             box_xyxy=None,
             image_width=w,
             image_height=h,
@@ -190,7 +270,7 @@ def run_prediction(
             mock=detector.mock,
             message="This does not look like a candled egg (no dark background). Candle in a dark room "
                     "with a bright light behind the egg, or switch to Flexible Mode.",
-            annotated_image_b64=base64.b64encode(encode_jpeg(image)).decode(),
+            annotated_image_b64=_maybe_b64(image),
             scan_id=scan_id,
             scan_timestamp=scan_timestamp,
             image_quality_status=quality["status"],
@@ -222,17 +302,16 @@ def run_prediction(
         raw_dets = [single_det] if single_det is not None else []
     ms = round((time.perf_counter() - t0) * 1000, 1)
 
-    dets = [d for d in raw_dets if d.confidence >= eff_conf]
+    dets = [d for d in raw_dets if (_det_conf(d) or 0.0) >= eff_conf]
     low_conf_candidates = [
         {
-            "raw_class_id": int(d.class_id),
-            "prediction": resolve_class_mapping(d.class_id, checkpoint_names=getattr(detector, "embedded_names", None))["provisional_label"],
-            "confidence": round(float(d.confidence), 4),
+            "confidence": round(float(_det_conf(d) or 0.0), 4),
+            "detection_confidence": round(float(_det_conf(d) or 0.0), 4),
             "box_xyxy": list(d.box_xyxy) if d.box_xyxy else None,
             "reason": f"below_detection_threshold_{int(round(eff_conf * 100))}",
         }
         for d in raw_dets
-        if d.confidence < eff_conf
+        if (_det_conf(d) or 0.0) < eff_conf
     ]
 
     if not dets:
@@ -258,7 +337,7 @@ def run_prediction(
             {
                 "analysis_mode": mode,
                 "egg_scan_mode": scan_mode,
-                "preprocessing": f"stretch_resize_{getattr(detector, 'img_size', 640)}x{getattr(detector, 'img_size', 640)}_rgb",
+                "preprocessing": f"detector_resize_{getattr(detector, 'img_size', 640)}x{getattr(detector, 'img_size', 640)}+classifier_crop_224x224_rgb",
                 "input_width": w,
                 "input_height": h,
                 "detection_threshold": eff_conf,
@@ -268,6 +347,8 @@ def run_prediction(
                 "detection_count": 0,
                 "inference_ms": ms,
                 "model_version": vfields["model_version"],
+                "detector_version": vfields["detector_version"],
+                "classifier_version": vfields["classifier_version"],
                 "raw_detections": [],
                 "low_confidence_candidates": low_conf_candidates,
             }
@@ -278,13 +359,22 @@ def run_prediction(
             detected=False,
             prediction=None,
             confidence=None,
+            detection_confidence=None,
+            classification_confidence=None,
+            classifier_class_id=None,
+            classifier_probabilities=None,
+            classification_status="not_run",
+            classification_error=None,
+            detector_ms=None,
+            classifier_ms=None,
+            input_mode=input_mode,
             box_xyxy=None,
             image_width=w,
             image_height=h,
             inference_ms=ms,
             mock=detector.mock,
             message=no_egg_msg,
-            annotated_image_b64=base64.b64encode(encode_jpeg(image)).decode(),
+            annotated_image_b64=_maybe_b64(image),
             scan_id=scan_id,
             scan_timestamp=scan_timestamp,
             image_quality_status=quality["status"],
@@ -307,47 +397,27 @@ def run_prediction(
             **decision,
         )
 
-    embedded_names = getattr(detector, "embedded_names", None)
-    all_qualifying_payload: List[Dict[str, Any]] = []
-    for idx, d in enumerate(dets):
-        d_quality = assess_image_quality(image, box_xyxy=d.box_xyxy, analysis_mode=mode)
-        d_mapping = resolve_class_mapping(d.class_id, checkpoint_names=embedded_names)
-        d_level = classify_confidence_level(d.confidence, detection_threshold=eff_conf)
-        all_qualifying_payload.append(
-            {
-                "index": idx,
-                "raw_class_id": d_mapping["raw_class_id"],
-                "prediction": d_mapping["provisional_label"],
-                "provisional_prediction": d_mapping["provisional_label"],
-                "checkpoint_label": d_mapping["checkpoint_label"],
-                "confidence": round(d.confidence, 4),
-                "confidence_level": d_level,
-                "box_xyxy": list(d.box_xyxy) if d.box_xyxy else None,
-                "image_quality_status": d_quality["status"],
-                "image_quality": d_quality,
-            }
-        )
+    # Single-egg-only: primary candidate is highest detection-confidence box
+    primary = dets[0]
+    det_conf = _det_conf(primary)
+    clf_status = _clf_status(primary)
+    clf_available = clf_status != "unavailable"
+    clf_conf = _clf_conf(primary)
+    clf_probs = getattr(primary, "classifier_probabilities", None)
+    clf_err = getattr(primary, "classification_error", None)
+    det_ms = getattr(primary, "detector_ms", None)
+    clf_ms = getattr(primary, "classifier_ms", None)
 
-    if scan_mode == "single":
-        active_dets = [dets[0]]
-        detections_payload = [all_qualifying_payload[0]]
-        secondary_candidates = all_qualifying_payload[1:]
-    else:
-        active_dets = list(dets)
-        detections_payload = all_qualifying_payload
-        secondary_candidates = []
-
-    overlay_labels: List[Optional[str]] = []
-    overlay_colours: List[Optional[tuple]] = []
-
-    primary = active_dets[0]
-    quality = detections_payload[0]["image_quality"]
-    mapping = resolve_class_mapping(primary.class_id, checkpoint_names=embedded_names)
+    quality = assess_image_quality(image, box_xyxy=primary.box_xyxy, analysis_mode=mode)
+    mapping = _resolve_det_mapping(detector, primary)
     decision = evaluate_decision(
         detected=True,
         raw_class_id=mapping["raw_class_id"],
         provisional_prediction=mapping["provisional_label"],
-        confidence=primary.confidence,
+        confidence=clf_conf,
+        detection_confidence=det_conf,
+        classification_confidence=clf_conf,
+        classification_available=clf_available,
         image_quality=quality,
         egg_metadata=egg_metadata,
         mapping_verified=mapping["mapping_verified"],
@@ -357,53 +427,74 @@ def run_prediction(
         detection_threshold=eff_conf,
     )
 
-    for idx, d_item in enumerate(detections_payload):
-        lbl, col = _overlay_label_and_colour(
-            decision["decision_status"],
-            d_item["provisional_prediction"],
-            d_item["raw_class_id"],
-            d_item["confidence"],
-            analysis_mode=mode,
-            index=idx,
-            total_detected=len(detections_payload),
-        )
-        overlay_labels.append(lbl)
-        overlay_colours.append(col)
+    primary_payload = {
+        "index": 0,
+        "raw_class_id": mapping["raw_class_id"],
+        "prediction": mapping["provisional_label"],
+        "provisional_prediction": mapping["provisional_label"],
+        "checkpoint_label": mapping["checkpoint_label"],
+        "confidence": round(clf_conf, 4) if clf_conf is not None else None,
+        "detection_confidence": round(det_conf, 4) if det_conf is not None else None,
+        "classification_confidence": round(clf_conf, 4) if clf_conf is not None else None,
+        "classifier_probabilities": clf_probs,
+        "classification_status": clf_status,
+        "confidence_level": decision["confidence_level"],
+        "box_xyxy": list(primary.box_xyxy) if primary.box_xyxy else None,
+        "image_quality_status": quality["status"],
+        "image_quality": quality,
+    }
 
-    out = annotate_multiple(
-        image,
-        active_dets,
-        primary_index=0,
-        label_overrides=overlay_labels,
-        colour_overrides=overlay_colours,
-    )
+    secondary_candidates = [
+        {
+            "index": idx,
+            "prediction": getattr(d, "label", None),
+            "confidence": round(float(_det_conf(d) or 0.0), 4),
+            "detection_confidence": round(float(_det_conf(d) or 0.0), 4),
+            "box_xyxy": list(d.box_xyxy) if d.box_xyxy else None,
+            "classification_status": _clf_status(d),
+        }
+        for idx, d in enumerate(dets[1:], start=1)
+    ]
+
+    out_b64 = ""
+    if include_annotated:
+        overlay_lbl, overlay_col = _overlay_label_and_colour(
+            decision["decision_status"],
+            mapping["provisional_label"],
+            mapping["raw_class_id"],
+            clf_conf,
+            analysis_mode=mode,
+            classification_available=clf_available,
+        )
+        annotated_img = annotate_multiple(
+            image,
+            [primary],
+            primary_index=0,
+            label_overrides=[overlay_lbl],
+            colour_overrides=[overlay_col],
+        )
+        out_b64 = base64.b64encode(encode_jpeg(annotated_img)).decode()
 
     debug_info = (
         {
             "analysis_mode": mode,
             "egg_scan_mode": scan_mode,
-            "preprocessing": f"stretch_resize_{getattr(detector, 'img_size', 640)}x{getattr(detector, 'img_size', 640)}_rgb",
+            "preprocessing": f"detector_resize_{getattr(detector, 'img_size', 640)}x{getattr(detector, 'img_size', 640)}+classifier_crop_224x224_rgb",
             "input_width": w,
             "input_height": h,
             "detection_threshold": eff_conf,
             "acceptance_threshold": ACCEPTANCE_CONF_THRESHOLD,
             "nms_iou": getattr(detector, "iou", NMS_IOU_THRESHOLD),
             "agnostic_nms": True,
-            "detection_count": len(detections_payload),
+            "detection_count": 1,
             "inference_ms": ms,
+            "detector_ms": det_ms,
+            "classifier_ms": clf_ms,
             "model_version": vfields["model_version"],
+            "detector_version": vfields["detector_version"],
+            "classifier_version": vfields["classifier_version"],
             "class_names": vfields["class_mapping_used"],
-            "raw_detections": [
-                {
-                    "index": d_item["index"],
-                    "raw_class_id": d_item["raw_class_id"],
-                    "provisional_prediction": d_item["provisional_prediction"],
-                    "confidence": d_item["confidence"],
-                    "box_xyxy": d_item["box_xyxy"],
-                    "quality_status": d_item["image_quality_status"],
-                }
-                for d_item in detections_payload
-            ],
+            "raw_detections": [primary_payload],
             "secondary_candidates": secondary_candidates,
             "low_confidence_candidates": low_conf_candidates,
         }
@@ -413,8 +504,17 @@ def run_prediction(
 
     return dict(
         detected=True,
-        prediction=mapping["provisional_label"],
-        confidence=round(primary.confidence, 4),
+        prediction=mapping["provisional_label"] if clf_available else None,
+        confidence=round(clf_conf, 4) if clf_conf is not None else None,
+        detection_confidence=round(det_conf, 4) if det_conf is not None else None,
+        classification_confidence=round(clf_conf, 4) if clf_conf is not None else None,
+        classifier_class_id=mapping["raw_class_id"],
+        classifier_probabilities=clf_probs,
+        classification_status=clf_status,
+        classification_error=clf_err,
+        detector_ms=det_ms,
+        classifier_ms=clf_ms,
+        input_mode=input_mode,
         box_xyxy=list(primary.box_xyxy) if primary.box_xyxy else None,
         image_width=w,
         image_height=h,
@@ -424,12 +524,12 @@ def run_prediction(
             decision["decision_status"],
             mapping["provisional_label"],
             mapping["raw_class_id"],
-            primary.confidence,
+            clf_conf,
             decision["confidence_level"],
             mode,
-            detected_count=len(detections_payload),
+            classification_available=clf_available,
         ),
-        annotated_image_b64=base64.b64encode(encode_jpeg(out)).decode(),
+        annotated_image_b64=out_b64,
         scan_id=scan_id,
         scan_timestamp=scan_timestamp,
         image_quality_status=quality["status"],
@@ -437,16 +537,16 @@ def run_prediction(
         raw_class_id=mapping["raw_class_id"],
         mapping_verified=mapping["mapping_verified"],
         mapping_warning=mapping["mapping_warning"],
-        provisional_prediction=mapping["provisional_label"],
+        provisional_prediction=mapping["provisional_label"] if clf_available else None,
         checkpoint_label=mapping["checkpoint_label"],
         egg_metadata=egg_metadata,
         multiframe=None,
         image_valid=True,
         detection_threshold=eff_conf,
         egg_scan_mode=scan_mode,
-        detections=detections_payload,
+        detections=[primary_payload],
         secondary_candidates=secondary_candidates,
-        detected_count=len(detections_payload),
+        detected_count=1,
         debug_telemetry=debug_info,
         **vfields,
         **decision,
@@ -459,9 +559,9 @@ def run_multiframe_prediction(
     egg_metadata: Optional[Dict[str, Any]] = None,
     analysis_mode: Optional[str] = DEFAULT_ANALYSIS_MODE,
     conf_threshold: Optional[float] = None,
-    egg_scan_mode: Optional[str] = DEFAULT_EGG_SCAN_MODE,
+    egg_scan_mode: Optional[str] = "single",
 ) -> dict:
-    """Analyze 2-5 frames of the same egg and produce one unified decision response."""
+    """Analyze 2-5 frames of the same single egg and produce one unified decision response."""
     if len(frames_bytes) < 2:
         raise InputError("Multi-frame analysis requires at least 2 frames.")
     if len(frames_bytes) > MAX_MULTIFRAME_FRAMES:
@@ -482,6 +582,8 @@ def run_multiframe_prediction(
             analysis_mode=mode,
             conf_threshold=conf_threshold,
             egg_scan_mode=scan_mode,
+            include_annotated=False,
+            input_mode="multiframe",
         )
         total_ms += float(single.get("inference_ms") or 0.0)
         raw_items.append((idx, single, fbytes))
@@ -491,16 +593,25 @@ def run_multiframe_prediction(
                 "detected": single["detected"],
                 "raw_class_id": single.get("raw_class_id"),
                 "provisional_prediction": single.get("provisional_prediction"),
-                "confidence": single.get("confidence"),
+                "confidence": single.get("classification_confidence"),
+                "detection_confidence": single.get("detection_confidence"),
+                "classification_confidence": single.get("classification_confidence"),
+                "classification_status": single.get("classification_status"),
                 "confidence_level": single.get("confidence_level"),
                 "image_quality_status": single.get("image_quality_status"),
                 "quality_issues": (single.get("image_quality") or {}).get("issues", []),
             }
         )
 
-    detected_frames = [f for f in frame_records if f["detected"] and f["raw_class_id"] is not None]
+    detected_frames = [
+        f
+        for f in frame_records
+        if f["detected"] and f["raw_class_id"] is not None and f.get("classification_status") != "unavailable"
+    ]
     if not detected_frames:
         best = raw_items[0][1]
+        best_img = _decode_validated(raw_items[0][2])
+        best["annotated_image_b64"] = base64.b64encode(encode_jpeg(best_img)).decode()
         best["multiframe"] = {
             "frame_count": len(frames_bytes),
             "detected_frames": 0,
@@ -524,24 +635,27 @@ def run_multiframe_prediction(
     all_detected_agree = len(counts) == 1 and len(detected_frames) == len(frames_bytes)
     contradictory = not all_detected_agree
 
-    # Only average confidence across frames that share the winning/majority class (never average opposing classes)
     matching_confs = [
-        float(f["confidence"])
+        float(f["classification_confidence"])
         for f in detected_frames
-        if f["raw_class_id"] == top_cls and f["confidence"] is not None
+        if f["raw_class_id"] == top_cls and f["classification_confidence"] is not None
     ]
     mean_conf = round(sum(matching_confs) / len(matching_confs), 4) if matching_confs else None
-
-    embedded_names = getattr(detector, "embedded_names", None)
-    majority_mapping = resolve_class_mapping(top_cls, checkpoint_names=embedded_names) if has_strict_majority else None
 
     def _rank_key(item):
         _, rec, _ = item
         q_score = {"good": 2, "warning": 1, "poor": 0}.get(rec.get("image_quality_status"), 0)
         cls_match = 1 if rec.get("raw_class_id") == top_cls else 0
-        return (1 if rec["detected"] else 0, cls_match, q_score, float(rec.get("confidence") or 0.0))
+        return (1 if rec["detected"] else 0, cls_match, q_score, float(rec.get("classification_confidence") or 0.0))
 
     best_idx, best_single, best_bytes = max(raw_items, key=_rank_key)
+    majority_label = best_single.get("provisional_prediction") if has_strict_majority and best_single.get("raw_class_id") == top_cls else None
+    if has_strict_majority and majority_label is None:
+        for _, rec, _ in raw_items:
+            if rec.get("raw_class_id") == top_cls:
+                majority_label = rec.get("provisional_prediction")
+                break
+
     multiframe_summary = {
         "frame_count": len(frames_bytes),
         "detected_frames": len(detected_frames),
@@ -550,22 +664,24 @@ def run_multiframe_prediction(
         "contradictory": contradictory,
         "consistent_raw_class_id": top_cls if all_detected_agree else None,
         "majority_class_id": top_cls if has_strict_majority else None,
-        "majority_prediction": majority_mapping["provisional_label"] if majority_mapping else None,
+        "majority_prediction": majority_label,
         "mean_confidence": mean_conf,
         "best_frame_index": best_idx,
         "frame_results": frame_records,
     }
 
-    mapping = resolve_class_mapping(best_single["raw_class_id"], checkpoint_names=embedded_names)
-    effective_conf = mean_conf if (has_strict_majority and mean_conf is not None) else best_single["confidence"]
+    effective_conf = mean_conf if (has_strict_majority and mean_conf is not None) else best_single["classification_confidence"]
     decision = evaluate_decision(
         detected=True,
-        raw_class_id=mapping["raw_class_id"],
-        provisional_prediction=mapping["provisional_label"],
+        raw_class_id=best_single["raw_class_id"],
+        provisional_prediction=best_single["provisional_prediction"],
         confidence=effective_conf,
+        detection_confidence=best_single.get("detection_confidence"),
+        classification_confidence=effective_conf,
+        classification_available=True,
         image_quality=best_single.get("image_quality"),
         egg_metadata=egg_metadata,
-        mapping_verified=mapping["mapping_verified"],
+        mapping_verified=bool(best_single.get("mapping_verified")),
         mock=detector.mock,
         multiframe_summary=multiframe_summary,
         accept_threshold=ACCEPTANCE_CONF_THRESHOLD,
@@ -578,17 +694,20 @@ def run_multiframe_prediction(
 
     det_obj_box = tuple(best_single["box_xyxy"]) if best_single.get("box_xyxy") else None
     det_obj = Detection(
-        label=mapping["provisional_label"],
-        class_id=mapping["raw_class_id"],
+        label=best_single["provisional_prediction"],
+        class_id=best_single["raw_class_id"],
         confidence=float(effective_conf or 0.0),
         box_xyxy=det_obj_box,
+        detection_confidence=best_single.get("detection_confidence"),
+        classification_confidence=float(effective_conf or 0.0),
     )
     overlay_lbl, overlay_col = _overlay_label_and_colour(
         decision["decision_status"],
-        mapping["provisional_label"],
-        mapping["raw_class_id"],
+        best_single["provisional_prediction"],
+        best_single["raw_class_id"],
         effective_conf,
         analysis_mode=mode,
+        classification_available=True,
     )
     annotated = annotate_multiple(
         best_img,
@@ -600,16 +719,17 @@ def run_multiframe_prediction(
     best_single.update(
         {
             "confidence": round(float(effective_conf or 0.0), 4),
+            "classification_confidence": round(float(effective_conf or 0.0), 4),
             "inference_ms": round(total_ms, 1),
             "annotated_image_b64": base64.b64encode(encode_jpeg(annotated)).decode(),
             "message": _format_summary_message(
                 decision["decision_status"],
-                mapping["provisional_label"],
-                mapping["raw_class_id"],
+                best_single["provisional_prediction"],
+                best_single["raw_class_id"],
                 effective_conf,
                 decision["confidence_level"],
                 mode,
-                detected_count=best_single.get("detected_count", 1),
+                classification_available=True,
             ),
             "multiframe": multiframe_summary,
             **decision,

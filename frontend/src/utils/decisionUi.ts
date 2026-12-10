@@ -46,6 +46,12 @@ export function decisionBadgeInfo(status: string | null | undefined, lang: Langu
         cls: 'bg-slate-600/25 text-slate-300 ring-1 ring-slate-500/40',
         ringColor: '#64748B',
       }
+    case 'classification_unavailable':
+      return {
+        label: lang === 'ar' ? 'التصنيف غير متاح' : 'Classification Unavailable',
+        cls: 'bg-[var(--semantic-error)]/20 text-[var(--semantic-error)] ring-1 ring-[var(--semantic-error)]/40',
+        ringColor: 'var(--semantic-error)',
+      }
     default:
       return {
         label: lang === 'ar' ? 'النتيجة غير حاسمة' : 'Inconclusive',
@@ -95,6 +101,10 @@ const WARNING_LABELS: Record<string, { en: string; ar: string }> = {
   unverified_class_mapping: {
     en: 'Provisional label assignment (awaiting poultry-expert check)',
     ar: 'تسمية التصنيف مبدئية وبانتظار تأكيد خبير دواجن',
+  },
+  classification_unavailable: {
+    en: 'Egg detected, but EfficientNet-B0 fertility classification is unavailable',
+    ar: 'تم كشف البيضة، لكن تصنيف الخصوبة بـ EfficientNet-B0 غير متاح حالياً',
   },
   low_resolution: {
     en: 'Image resolution is too low',

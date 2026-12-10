@@ -1,11 +1,11 @@
-"""Application-level Decision Engine separating raw YOLO output from scientific acceptance.
+"""Application-level Decision Engine separating two-stage CV output from scientific acceptance.
 
 Supports three configurable analysis modes:
 - flexible: Default for everyday real-world capture. Never blocks prediction display over
   ambient lighting, off-center framing, or background objects, while preserving honest
   uncertainty and scientific verification status (`decision_accepted`, `scientifically_verified`).
-- scientific: Preserves strict laboratory thresholds (quality gate, >=80% confidence,
-  operating conditions, multi-frame stability, and class-mapping verification).
+- scientific: Preserves strict laboratory thresholds (quality gate, >=80% classification
+  confidence, operating conditions, multi-frame stability, and class-mapping verification).
 - debug: Mirrors Flexible display rules while exposing extended telemetry.
 """
 from __future__ import annotations
@@ -35,6 +35,7 @@ class DecisionStatus(str, Enum):
     NO_EGG_DETECTED = "no_egg_detected"
     UNSUPPORTED_CONDITIONS = "unsupported_conditions"
     UNVERIFIED_MAPPING = "unverified_mapping"
+    CLASSIFICATION_UNAVAILABLE = "classification_unavailable"
 
 
 def normalize_analysis_mode(mode: Optional[str]) -> str:
@@ -73,6 +74,9 @@ def evaluate_decision(
     accept_threshold: float = ACCEPTANCE_CONF_THRESHOLD,
     analysis_mode: str = AnalysisMode.SCIENTIFIC.value,
     detection_threshold: Optional[float] = None,
+    detection_confidence: Optional[float] = None,
+    classification_confidence: Optional[float] = None,
+    classification_available: bool = True,
 ) -> Dict[str, Any]:
     """Compute application decision status, confidence band, advisory quality warnings, and recommendations."""
     mode = normalize_analysis_mode(analysis_mode)
@@ -82,6 +86,11 @@ def evaluate_decision(
         if detection_threshold is not None
         else (FLEXIBLE_CONF_THRESHOLD if is_flexible else 0.25)
     )
+    eff_fertility_conf = (
+        classification_confidence if classification_confidence is not None else confidence
+    )
+    if not classification_available:
+        eff_fertility_conf = None
 
     warnings: List[str] = []
     quality_warnings: List[str] = []
@@ -89,7 +98,9 @@ def evaluate_decision(
 
     if mock:
         warnings.append("mock_mode_active")
-        recommendations.append("Disable CANDLE_MOCK and load weights/best.pt for real YOLO inference.")
+        recommendations.append(
+            "Disable CANDLE_MOCK and load weights/best.pt + effnet_best.pt for real two-stage inference."
+        )
 
     quality = image_quality or {}
     q_status = quality.get("status", "good")
@@ -148,17 +159,31 @@ def evaluate_decision(
             "Predictions varied across frames; stabilize the egg and camera and consider re-capturing."
         )
 
-    conf_level = classify_confidence_level(confidence if detected else None, detection_threshold=det_thr)
-    low_conf = bool(detected and confidence is not None and float(confidence) < accept_threshold)
+    if detected and (not classification_available or raw_class_id is None):
+        warnings.append("classification_unavailable")
+        recommendations.append(
+            "Egg was detected, but the EfficientNet-B0 fertility classifier could not classify the ROI. Verify effnet_best.pt is loaded."
+        )
+
+    conf_level = classify_confidence_level(
+        eff_fertility_conf if (detected and classification_available) else None,
+        detection_threshold=0.0,
+    )
+    low_conf = bool(
+        detected
+        and classification_available
+        and eff_fertility_conf is not None
+        and float(eff_fertility_conf) < accept_threshold
+    )
     if low_conf:
         warnings.append(f"low_decision_confidence_below_{int(round(accept_threshold * 100))}")
         if is_flexible:
             recommendations.append(
-                f"{conf_level.capitalize()}-confidence prediction ({confidence * 100:.0f}%); a clearer transmitted-light photo may improve reliability."
+                f"{conf_level.capitalize()}-confidence classification ({eff_fertility_conf * 100:.0f}%); a clearer transmitted-light photo may improve reliability."
             )
         else:
             recommendations.append(
-                f"Confidence ({confidence * 100:.0f}%) is below the {accept_threshold * 100:.0f}% acceptance threshold; re-scan under darker ambient light or confirm manually."
+                f"Classification confidence ({eff_fertility_conf * 100:.0f}%) is below the {accept_threshold * 100:.0f}% acceptance threshold; re-scan under darker ambient light or confirm manually."
             )
 
     if not mapping_verified:
@@ -167,10 +192,12 @@ def evaluate_decision(
             "Provisional model label awaits independent poultry-expert biological confirmation."
         )
 
-    if not detected or raw_class_id is None:
+    if not detected:
         status = DecisionStatus.NO_EGG_DETECTED
         if "Ensure an egg is clearly visible in the image." not in recommendations:
             recommendations.append("Ensure an egg is clearly visible in the image.")
+    elif not classification_available or raw_class_id is None:
+        status = DecisionStatus.CLASSIFICATION_UNAVAILABLE
     elif is_flexible:
         # In Flexible/Debug modes, ambient lighting / background clutter never block prediction display
         if unsupported_reasons:

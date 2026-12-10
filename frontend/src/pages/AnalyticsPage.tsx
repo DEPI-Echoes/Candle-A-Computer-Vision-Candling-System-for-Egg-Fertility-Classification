@@ -21,10 +21,7 @@ export const AnalyticsPage: React.FC = () => {
 
   const summary = useMemo(() => {
     const totalScans = scans.length
-    const totalDetectedEggs = scans.reduce(
-      (sum, s) => sum + (s.detected_count ?? (s.detections?.length || (s.detected ? 1 : 0))),
-      0,
-    )
+    const totalDetectedEggs = scans.filter((s) => s.detected).length
     const provisionalFertile = scans.filter((s) => s.detected && s.prediction === 'Fertile').length
     const provisionalInfertile = scans.filter((s) => s.detected && s.prediction === 'Infertile').length
     const scientificallyAccepted = scans.filter((s) => isAcceptedFertile(s) || isAcceptedInfertile(s)).length

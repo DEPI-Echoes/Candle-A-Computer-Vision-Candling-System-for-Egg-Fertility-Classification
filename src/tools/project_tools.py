@@ -10,11 +10,12 @@ def get_project_capabilities() -> Dict[str, Any]:
         "project_name": "Candle",
         "purpose": "Non-destructive chicken-egg fertility classification (Fertile vs Infertile) from RGB candling images or webcam video.",
         "supported_features": [
-            "Static image upload (.jpg, .jpeg, .png), webcam snapshot, and live WebRTC camera streaming.",
-            "YOLOv8n egg detection + Fertile/Infertile classification + bounding-box annotation.",
-            "Bilingual (English and Arabic / Egyptian Arabic) Hybrid RAG AI Assistant with scan context integration.",
-            "Real inference mode (`weights/best.pt`) and deterministic mock demo mode (`CANDLE_MOCK=1`).",
-            "FastAPI REST backend (/health, /predict, /chat) and Streamlit UI (API mode or embedded mode).",
+            "Static image upload (.jpg, .jpeg, .png), webcam snapshot, 3-frame burst, and continuous browser Live Camera analysis.",
+            "Two-stage single-egg CV pipeline: YOLOv8n egg localization + EfficientNet-B0 Fertile/Infertile classification.",
+            "Separate egg detection confidence and fertility classification confidence.",
+            "Bilingual (English and Arabic / Egyptian Arabic) Hybrid RAG AI Assistant with active scan context integration.",
+            "Real inference mode (`weights/best.pt` + `effnet_best.pt`) and deterministic mock demo mode (`CANDLE_MOCK=1`).",
+            "FastAPI REST backend (/health, /predict, /predict/multiframe, /chat) and React TypeScript UI.",
         ],
         "out_of_scope": [
             "Egg freshness grading (fresh vs spoiled table eggs) — planned as a possible future phase only, NOT supported now.",

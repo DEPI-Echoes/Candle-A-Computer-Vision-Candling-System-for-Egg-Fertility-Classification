@@ -36,6 +36,7 @@ _DECISION_LABELS = {
         "no_egg_detected": "No Egg Detected",
         "unsupported_conditions": "Outside Validated Conditions",
         "unverified_mapping": "Provisional Result (Class Mapping Pending Verification)",
+        "classification_unavailable": "Egg detected, but fertility classification is unavailable",
     },
     "msa_ar": {
         "fertile_prediction": "نتيجة مقبولة: مخصبة",
@@ -45,6 +46,7 @@ _DECISION_LABELS = {
         "no_egg_detected": "لم يتم اكتشاف بيضة في الصورة",
         "unsupported_conditions": "ظروف خارج نطاق التحقق العلمي",
         "unverified_mapping": "توقع مبدئي (ترتيب الكلاسات بانتظار المراجعة)",
+        "classification_unavailable": "تم كشف البيضة، لكن تصنيف الخصوبة غير متاح",
     },
     "egyptian_ar": {
         "fertile_prediction": "نتيجة مقبولة: مخصبة",
@@ -54,6 +56,7 @@ _DECISION_LABELS = {
         "no_egg_detected": "مفيش بيضة واضحة في الصورة",
         "unsupported_conditions": "البيضة خارج ظروف التحضين الموثّقة",
         "unverified_mapping": "توقع مبدئي (تصنيف الكلاسات لسه محتاج مراجعة خبير)",
+        "classification_unavailable": "البيضة اتكشفت، بس تصنيف الخصوبة مش متاح حالياً",
     },
 }
 
@@ -107,6 +110,11 @@ _WARNING_TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "en": "Label assignment is provisional and awaiting independent poultry-expert confirmation",
         "msa_ar": "تسمية الفئات مبدئية وبانتظار تأكيد خبير دواجن مستقل",
         "egyptian_ar": "تسمية التصنيف لسه مبدئية ومحتاجة تأكيد خبير دواجن مستقل",
+    },
+    "classification_unavailable": {
+        "en": "Egg was detected, but EfficientNet-B0 fertility classification was unavailable",
+        "msa_ar": "تم كشف البيضة، لكن مصنف EfficientNet-B0 لم يتمكن من تصنيف الخصوبة",
+        "egyptian_ar": "البيضة اتكشفت، بس مصنف EfficientNet-B0 مقدرش يصنف الخصوبة",
     },
     "low_resolution": {
         "en": "Image resolution is too low",
@@ -270,12 +278,19 @@ def build_user_facing_scan_facts(
         "decision_accepted": bool(scan_summary.get("decision_accepted")),
         "scientifically_verified": bool(scan_summary.get("scientifically_verified", False)),
         "status_summary": translate_decision_status(scan_summary.get("decision_status"), lang, dialect),
-        "provisional_label": pred_display,
+        "provisional_label": pred_display if scan_summary.get("classification_status") != "unavailable" else None,
         "confidence": conf_display,
+        "classification_confidence": format_pct(
+            scan_summary.get("classification_confidence")
+            if scan_summary.get("classification_confidence") is not None
+            else scan_summary.get("confidence")
+        ),
+        "detection_confidence": format_pct(scan_summary.get("detection_confidence")),
+        "classification_status": scan_summary.get("classification_status") or "classified",
         "confidence_level": scan_summary.get("confidence_level") or "moderate",
         "acceptance_threshold": thr_display,
         "image_quality_status": scan_summary.get("image_quality_status") or "unknown",
-        "detected_count": int(scan_summary.get("detected_count") or 1),
+        "input_mode": scan_summary.get("input_mode") or "upload",
         "human_warnings": human_warnings,
         "recommendations": list((scan_summary.get("recommendations") or [])[:4]),
         "already_explained_for_this_scan": explained,

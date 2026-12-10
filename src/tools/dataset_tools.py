@@ -255,9 +255,10 @@ def build_dataset_profile(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    with _CACHE_LOCK:
-        global _CACHED_PROFILE
-        _CACHED_PROFILE = profile
+    if Path(out_path) == DEFAULT_PROFILE_PATH and (cleaned_section.get("available") or not DEFAULT_PROFILE_PATH.is_file()):
+        with _CACHE_LOCK:
+            global _CACHED_PROFILE
+            _CACHED_PROFILE = profile
     return profile
 
 

@@ -63,7 +63,8 @@ async def lifespan(app: FastAPI):
         f"(mode={getattr(retr, 'retrieval_mode', 'unknown')}), Gemini key: {bool(llm.api_key())}"
     )
     mode = "MOCK (no weights)" if app.state.detector.mock else f"MODEL {WEIGHTS_PATH.name}"
-    print(f"[candle] detector ready in {mode} mode")
+    clf_state = "ready" if getattr(app.state.detector, "classifier_loaded", False) else "unavailable"
+    print(f"[candle] detector ready in {mode} mode; classifier={clf_state}")
     yield
 
 
@@ -87,16 +88,26 @@ app.add_middleware(
 def health():
     det = app.state.detector
     retr = app.state.chatbot.retriever
+    det_loaded = bool(getattr(det, "detector_loaded", not det.mock))
+    clf_loaded = bool(getattr(det, "classifier_loaded", False))
+    det_sha = getattr(det, "detector_sha256", None) or getattr(det, "weights_sha256", None)
     return HealthResponse(
         status="ok",
         mode="mock" if det.mock else "model",
         model_loaded=not det.mock,
+        detector_loaded=det_loaded,
+        classifier_loaded=clf_loaded,
         knowledge_chunks=len(retr.chunks),
         gemini_key=bool(llm.api_key()),
         retrieval_mode=getattr(retr, "retrieval_mode", "bm25_fallback"),
         dataset_profile_ready=bool(getattr(app.state, "dataset_profile_ready", False)),
-        weights_sha256=getattr(det, "weights_sha256", None),
+        weights_sha256=det_sha,
         model_version=getattr(det, "model_version", "mock" if det.mock else WEIGHTS_PATH.name),
+        detector_version=getattr(det, "detector_version", "mock" if det.mock else WEIGHTS_PATH.name),
+        classifier_version=getattr(det, "classifier_version", None),
+        detector_sha256=det_sha,
+        classifier_sha256=getattr(det, "classifier_sha256", None),
+        classifier_error=getattr(det, "classifier_error", None),
     )
 
 
@@ -133,6 +144,8 @@ def predict(
     analysis_mode: Optional[str] = Form(default=DEFAULT_ANALYSIS_MODE),
     conf_threshold: Optional[float] = Form(default=None),
     egg_scan_mode: Optional[str] = Form(default=DEFAULT_EGG_SCAN_MODE),
+    include_annotated: bool = Form(default=True),
+    input_mode: Optional[str] = Form(default=None),
 ):
     try:
         meta = _parse_metadata(egg_source, incubation_status, incubation_day, storage_condition, shell_color, notes)
@@ -144,6 +157,8 @@ def predict(
                 analysis_mode=analysis_mode,
                 conf_threshold=conf_threshold,
                 egg_scan_mode=egg_scan_mode,
+                include_annotated=include_annotated,
+                input_mode=input_mode,
             )
         )
     except InputError as exc:

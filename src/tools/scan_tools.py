@@ -55,14 +55,20 @@ def summarize_scan(scan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     warning_reasons = list(scan.get("warning_reasons") or [])
     recommendations = list(scan.get("recommendations") or [])
 
-    if not detected or not prediction:
+    if not detected:
         summary = "A scan was attempted, but no egg was detected (or the image failed the dark-background candling check)."
+    elif scan.get("classification_status") == "unavailable" or not prediction:
+        det_c = scan.get("detection_confidence")
+        det_str = f" (detection confidence {round(float(det_c) * 100)}%)" if det_c is not None else ""
+        summary = f"An egg was detected{det_str}, but EfficientNet-B0 fertility classification was unavailable."
     else:
-        mode_tag = " [MOCK/DEMO MODE - NOT REAL MODEL OUTPUT]" if is_mock else " [REAL MODEL]"
+        mode_tag = " [MOCK/DEMO MODE - NOT REAL MODEL OUTPUT]" if is_mock else " [REAL TWO-STAGE PIPELINE]"
         status_tag = "ACCEPTED" if decision_accepted else f"NOT ACCEPTED ({decision_status})"
+        det_c = scan.get("detection_confidence")
+        det_part = f", detection_confidence={round(float(det_c) * 100)}%" if det_c is not None else ""
         summary = (
-            f"Raw YOLO prediction: {provisional} (raw_class_id={scan.get('raw_class_id')}) "
-            f"with {conf_pct:.0f}% model confidence{mode_tag}; Application Decision: {status_tag}."
+            f"EfficientNet-B0 classification: {provisional} (class_id={scan.get('raw_class_id')}) "
+            f"with {conf_pct:.0f}% classification confidence{det_part}{mode_tag}; Application Decision: {status_tag}."
         )
         if warning_reasons:
             summary += f" Warnings: {', '.join(warning_reasons)}."
@@ -91,6 +97,19 @@ def summarize_scan(scan: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "detected_count": int(scan.get("detected_count") if scan.get("detected_count") is not None else (1 if detected else 0)),
         "confidence": float(conf) if conf is not None else None,
         "confidence_pct": conf_pct,
+        "detection_confidence": scan.get("detection_confidence"),
+        "detection_confidence_pct": (
+            round(float(scan["detection_confidence"]) * 100, 1)
+            if scan.get("detection_confidence") is not None
+            else None
+        ),
+        "classification_confidence": scan.get("classification_confidence") if scan.get("classification_confidence") is not None else (float(conf) if conf is not None else None),
+        "classification_confidence_pct": conf_pct,
+        "classifier_probabilities": scan.get("classifier_probabilities"),
+        "classification_status": scan.get("classification_status"),
+        "detector_version": scan.get("detector_version"),
+        "classifier_version": scan.get("classifier_version"),
+        "input_mode": scan.get("input_mode"),
         "low_confidence": low_conf,
         "mock": is_mock,
         "scan_id": scan.get("scan_id"),

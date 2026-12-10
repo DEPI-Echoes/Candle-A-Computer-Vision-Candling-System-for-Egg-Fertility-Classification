@@ -158,7 +158,7 @@ def apply_guardrails(
             else (
                 "\n\nملاحظة علمية: الموديل يعطي تصنيفاً ونسبة ثقة فقط، ولا يفحص الأوعية الدموية أو الجنين مباشرة داخل الصورة."
                 if language == "ar"
-                else "\n\nNote: The YOLO model outputs only a bounding box, class label, and confidence score; it does not directly verify blood vessels or embryo structures inside your specific photo."
+                else "\n\nNote: The two-stage pipeline (YOLO + EfficientNet-B0) outputs only a bounding box, class label, and confidence scores; it does not directly verify blood vessels or embryo structures inside your specific photo."
             )
         )
         out = out + clarification
@@ -172,7 +172,7 @@ def apply_guardrails(
             else (
                 "\n\nتوضيح علمي: النموذج لا يوضح الخصائص البصرية التي استند إليها داخل الصورة (مثل الشفافية أو السطوع)، فهو يخرج تصنيفاً ونسبة ثقة فقط دون تفسير بصري موثّق."
                 if language == "ar"
-                else "\n\nClarification: YOLO does not explain which visual cues (such as transparency or brightness) drove its prediction; it outputs only a bounding box, label, and confidence score."
+                else "\n\nClarification: The model does not explain which visual cues (such as transparency or brightness) drove its prediction; it outputs only a bounding box, label, and confidence scores."
             )
         )
         out = out + attr_note

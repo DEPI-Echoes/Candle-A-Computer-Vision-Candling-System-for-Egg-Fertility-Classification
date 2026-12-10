@@ -138,9 +138,11 @@ export const HistoryPage: React.FC = () => {
                     {s.confidence != null ? `${Math.round(s.confidence * 100)}%` : '—'}
                   </span>
                 </div>
-                <div className="mt-1.5 truncate font-mono-tech text-[11px] text-[var(--text-secondary)]">
-                  {s.scan_id} • {s.analysis_mode || 'flexible'}/{s.egg_scan_mode || 'single'} • {s.prediction ?? 'no egg'}
-                  {(s.detected_count ?? 1) > 1 ? ` (${s.detected_count} eggs)` : ''} • {s.mock ? t.common.mockMode : t.common.realMode}
+                <div dir="ltr" className="mt-1.5 truncate font-mono-tech text-[11px] text-[var(--text-secondary)]">
+                  {s.scan_id} • {s.analysis_mode || 'flexible'} • {s.prediction ?? 'no egg'}
+                  {s.detection_confidence != null ? ` • det ${Math.round(s.detection_confidence * 100)}%` : ''}
+                  {' • '}
+                  {s.mock ? t.common.mockMode : t.common.realMode}
                 </div>
               </div>
 

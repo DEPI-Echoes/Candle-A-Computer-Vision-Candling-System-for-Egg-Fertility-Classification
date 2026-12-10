@@ -4,7 +4,6 @@ import type {
   AnalysisMode,
   ChatMessage,
   DatasetInfoPayload,
-  EggScanMode,
   HealthResponse,
   Language,
   ModelInfoPayload,
@@ -25,14 +24,24 @@ export function scanRecordToContext(s: ScanRecord | null): ScanContext | null {
     detected: s.detected,
     prediction: s.prediction,
     confidence: s.confidence,
+    detection_confidence: s.detection_confidence,
+    classification_confidence: s.classification_confidence,
+    classifier_class_id: s.classifier_class_id,
+    classifier_probabilities: s.classifier_probabilities,
+    classification_status: s.classification_status,
+    classification_error: s.classification_error,
+    detector_version: s.detector_version,
+    detector_sha256: s.detector_sha256,
+    classifier_version: s.classifier_version,
+    classifier_sha256: s.classifier_sha256,
+    detector_ms: s.detector_ms,
+    classifier_ms: s.classifier_ms,
+    input_mode: s.input_mode,
     confidence_level: s.confidence_level,
     analysis_mode: s.analysis_mode,
-    egg_scan_mode: s.egg_scan_mode,
     scientifically_verified: s.scientifically_verified,
     quality_status: s.quality_status,
     quality_warnings: s.quality_warnings,
-    detections: s.detections,
-    secondary_candidates: s.secondary_candidates,
     detected_count: s.detected_count,
     scan_id: s.scan_id,
     mock: s.mock,
@@ -70,8 +79,6 @@ interface AppContextValue {
   setLang: (l: Language) => void
   analysisMode: AnalysisMode
   setAnalysisMode: (m: AnalysisMode) => void
-  eggScanMode: EggScanMode
-  setEggScanMode: (m: EggScanMode) => void
   detectionThreshold: number
   setDetectionThreshold: (v: number) => void
   resetAnalysisSettings: () => void
@@ -92,7 +99,7 @@ interface AppContextValue {
   sendChatMessage: (text: string, overrideScan?: ScanRecord | null) => Promise<void>
   regenerateAssistantMessage: (assistantMsgId: string) => Promise<void>
   resetChat: () => Promise<void>
-  explainScanWithAi: (scan: ScanRecord, selectedEggIdx?: number) => Promise<void>
+  explainScanWithAi: (scan: ScanRecord) => Promise<void>
   modelInfo: ModelInfoPayload | null
   datasetInfo: DatasetInfoPayload | null
   refreshInsights: () => Promise<void>
@@ -103,26 +110,23 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null)
 
-const SETTINGS_SCHEMA_VERSION = '2'
+const SETTINGS_SCHEMA_VERSION = '3'
 
-function readInitialSettings(): { mode: AnalysisMode; eggScanMode: EggScanMode; threshold: number } {
+function readInitialSettings(): { mode: AnalysisMode; threshold: number } {
   const savedMode = localStorage.getItem('candle_analysis_mode')
   const mode: AnalysisMode = savedMode === 'scientific' || savedMode === 'debug' ? savedMode : 'flexible'
   const ver = localStorage.getItem('candle_settings_version')
   if (ver !== SETTINGS_SCHEMA_VERSION) {
-    // Migrate legacy cached defaults (e.g. 0.15) cleanly to 0.50 flexible / single egg mode
     const migratedThr = mode === 'scientific' ? 0.25 : 0.5
     localStorage.setItem('candle_settings_version', SETTINGS_SCHEMA_VERSION)
     localStorage.setItem('candle_det_threshold', String(migratedThr))
-    localStorage.setItem('candle_egg_scan_mode', 'single')
-    return { mode, eggScanMode: 'single', threshold: migratedThr }
+    localStorage.removeItem('candle_egg_scan_mode')
+    return { mode, threshold: migratedThr }
   }
-  const savedEggMode = localStorage.getItem('candle_egg_scan_mode')
-  const eggScanMode: EggScanMode = savedEggMode === 'multiple' ? 'multiple' : 'single'
   const rawThr = localStorage.getItem('candle_det_threshold')
   const parsed = rawThr ? Number(rawThr) : NaN
   const threshold = Number.isFinite(parsed) && parsed >= 0.05 && parsed <= 0.95 ? parsed : mode === 'scientific' ? 0.25 : 0.5
-  return { mode, eggScanMode, threshold }
+  return { mode, threshold }
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -136,7 +140,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved === 'ar' ? 'ar' : 'en'
   })
   const [analysisMode, setAnalysisModeState] = useState<AnalysisMode>(initialSettings.mode)
-  const [eggScanMode, setEggScanModeState] = useState<EggScanMode>(initialSettings.eggScanMode)
   const [detectionThreshold, setDetectionThresholdState] = useState<number>(initialSettings.threshold)
   const [workspace, setWorkspace] = useState<WorkspaceId>('overview')
   const [sessionId, setSessionId] = useState<string>(() => makeId('sess'))
@@ -197,12 +200,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })
   }, [])
 
-  const setEggScanMode = useCallback((m: EggScanMode) => {
-    setEggScanModeState(m)
-    localStorage.setItem('candle_egg_scan_mode', m)
-    localStorage.setItem('candle_settings_version', SETTINGS_SCHEMA_VERSION)
-  }, [])
-
   const setDetectionThreshold = useCallback((v: number) => {
     const clamped = Math.round(Math.max(0.05, Math.min(0.95, v)) * 100) / 100
     setDetectionThresholdState(clamped)
@@ -212,10 +209,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetAnalysisSettings = useCallback(() => {
     setAnalysisModeState('flexible')
-    setEggScanModeState('single')
     setDetectionThresholdState(0.5)
     localStorage.setItem('candle_analysis_mode', 'flexible')
-    localStorage.setItem('candle_egg_scan_mode', 'single')
+    localStorage.removeItem('candle_egg_scan_mode')
     localStorage.setItem('candle_det_threshold', '0.5')
     localStorage.setItem('candle_settings_version', SETTINGS_SCHEMA_VERSION)
   }, [])
@@ -475,26 +471,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [sessionId, lang, pushToast])
 
   const explainScanWithAi = useCallback(
-    async (scan: ScanRecord, selectedEggIdx?: number) => {
+    async (scan: ScanRecord) => {
       setActiveScanId(scan.scan_id)
       setWorkspace('assistant')
-      const count = scan.detected_count ?? scan.detections?.length ?? (scan.detected ? 1 : 0)
-      const eggTarget =
-        selectedEggIdx != null && count > 1 && scan.detections?.[selectedEggIdx]
-          ? scan.detections[selectedEggIdx]
-          : null
       const prompt =
         lang === 'ar'
-          ? eggTarget
-            ? `فسّرلي نتيجة البيضة رقم ${selectedEggIdx! + 1} (${eggTarget.prediction} بثقة ${Math.round(eggTarget.confidence * 100)}%) في الفحص الحالي وقولي أعمل إيه؟`
-            : scan.detected
-              ? 'فسّرلي نتيجة الفحص الحالي بشكل واضح وقولي أعمل إيه؟'
-              : 'لم يتم اكتشاف بيضة في هذا الفحص، أعمل إيه عشان أحسن التصوير؟'
-          : eggTarget
-            ? `Explain the result for Egg #${selectedEggIdx! + 1} (${eggTarget.prediction} at ${Math.round(eggTarget.confidence * 100)}%) in this scan and tell me what to do next.`
-            : scan.detected
-              ? 'Explain my current scan result clearly and tell me what I should do next.'
-              : 'No egg was detected in this scan. What should I check to get a valid candling scan?'
+          ? scan.detected
+            ? 'فسّرلي نتيجة الفحص الحالي بشكل واضح وقولي أعمل إيه؟'
+            : 'لم يتم اكتشاف بيضة في هذا الفحص، أعمل إيه عشان أحسن التصوير؟'
+          : scan.detected
+            ? 'Explain my current scan result clearly and tell me what I should do next.'
+            : 'No egg was detected in this scan. What should I check to get a valid candling scan?'
       await sendChatMessage(prompt, scan)
     },
     [lang, sendChatMessage],
@@ -510,8 +497,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLang,
         analysisMode,
         setAnalysisMode,
-        eggScanMode,
-        setEggScanMode,
         detectionThreshold,
         setDetectionThreshold,
         resetAnalysisSettings,

@@ -1,7 +1,6 @@
 # Candle: AI egg candling for chicken-egg fertility (DEPI graduation project)
 
-Photo -> **YOLOv8n** finds the egg and says Fertile / Infertile -> React UI.
-A bilingual RAG assistant (Gemini) answers questions about candling and the project.
+Two-stage computer vision pipeline (**YOLOv8n** egg detector + **EfficientNet-B0** fertility classifier) -> FastAPI + React UI with real-time Live Camera and a bilingual Hybrid RAG assistant (Gemini + Multilingual E5 + BM25).
 
 ## Setup (Windows, once)
 Needs Python 3.11 and Node.js. Run in the repository root (Command Prompt):
@@ -15,13 +14,18 @@ Needs Python 3.11 and Node.js. Run in the repository root (Command Prompt):
 
 Skip `copy` if you already have `.env`. Put `GEMINI_API_KEY` in it.
 
-## Model file (not in git: share it by Drive)
-    weights\best.pt
+## Model files
+- Stage-1 Egg Detector: `weights\best.pt` (override with `CANDLE_MODEL_PATH`)
+- Stage-2 Fertility Classifier: `effnet_best.pt` (override with `CANDLE_CLASSIFIER_PATH`)
 
 ## Run
     run_dev.bat             then open http://127.0.0.1:8000
 
-`/health` must show `"mode": "model"`.
+Or directly in PowerShell / Command Prompt:
+
+    .venv\Scripts\python.exe -m uvicorn api.main:app --port 8000
+
+`/health` must show `"mode": "model"`, `"detector_loaded": true`, and `"classifier_loaded": true`.
 
 ## Hand annotations (DigitalSreeni)
 Export each project as **YOLO (v5+)**, validation split **0**, into its own folder:

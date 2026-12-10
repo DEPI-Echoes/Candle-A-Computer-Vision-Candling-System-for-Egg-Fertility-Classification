@@ -20,18 +20,38 @@ class HealthResponse(BaseModel):
     status: str
     mode: str            # "mock" or "model"
     model_loaded: bool
+    detector_loaded: bool = False
+    classifier_loaded: bool = False
     knowledge_chunks: int = 0
     gemini_key: bool = False
     retrieval_mode: str = "bm25_fallback"
     dataset_profile_ready: bool = False
     weights_sha256: Optional[str] = None
     model_version: Optional[str] = None
+    detector_version: Optional[str] = None
+    classifier_version: Optional[str] = None
+    detector_sha256: Optional[str] = None
+    classifier_sha256: Optional[str] = None
+    classifier_error: Optional[str] = None
 
 
 class PredictResponse(BaseModel):
     detected: bool
-    prediction: Optional[str] = None          # Provisional label: "Fertile" / "Infertile" / None
-    confidence: Optional[float] = None        # 0..1
+    prediction: Optional[str] = None          # Provisional label from EfficientNet-B0: "Fertile" / "Infertile" / None
+    confidence: Optional[float] = None        # 0..1 (classification_confidence; never averaged with detector)
+    detection_confidence: Optional[float] = None
+    classification_confidence: Optional[float] = None
+    classifier_class_id: Optional[int] = None
+    classifier_probabilities: Optional[Dict[str, float]] = None
+    classification_status: Optional[str] = None
+    classification_error: Optional[str] = None
+    detector_version: Optional[str] = None
+    detector_sha256: Optional[str] = None
+    classifier_version: Optional[str] = None
+    classifier_sha256: Optional[str] = None
+    detector_ms: Optional[float] = None
+    classifier_ms: Optional[float] = None
+    input_mode: Optional[str] = None
     confidence_level: Optional[str] = None  # "high" | "moderate" | "low" | "none"
     analysis_mode: Optional[str] = None     # "flexible" | "scientific" | "debug"
     image_valid: bool = True
@@ -78,6 +98,19 @@ class ScanContext(BaseModel):
     detected: bool = False
     prediction: Optional[str] = None
     confidence: Optional[float] = None
+    detection_confidence: Optional[float] = None
+    classification_confidence: Optional[float] = None
+    classifier_class_id: Optional[int] = None
+    classifier_probabilities: Optional[Dict[str, float]] = None
+    classification_status: Optional[str] = None
+    classification_error: Optional[str] = None
+    detector_version: Optional[str] = None
+    detector_sha256: Optional[str] = None
+    classifier_version: Optional[str] = None
+    classifier_sha256: Optional[str] = None
+    detector_ms: Optional[float] = None
+    classifier_ms: Optional[float] = None
+    input_mode: Optional[str] = None
     confidence_level: Optional[str] = None
     analysis_mode: Optional[str] = None
     egg_scan_mode: Optional[str] = None

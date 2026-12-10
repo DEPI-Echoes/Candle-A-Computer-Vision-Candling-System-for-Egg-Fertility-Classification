@@ -226,52 +226,36 @@ class AssistantOrchestrator:
             "**Model Evaluation & Accuracy Status:**\n"
             "- Independent, leakage-free performance metrics (**Precision, Recall, F1, mAP, and Confusion Matrix**) are **not available** in this repository.\n"
             "- Why: The original Roboflow split contains near-duplicate variants across train/valid/test splits, so test scores measured on that split are optimistically biased and cannot be reported as real-world accuracy.\n"
-            "- The confidence score (0–100%) is the YOLO detector's internal score, not a calibrated probability; predictions below 60% should be re-scanned or verified by manual candling."
+            "- The confidence score (0–100%) is the model's internal score, not a calibrated probability; predictions below 80% should be re-scanned or verified manually."
         )
 
     def _render_model_info(self, lang: str, facts: Dict[str, Any], training_focus: bool = False) -> str:
         info = facts.get("model_information") or get_model_information()
         tr = facts.get("training_configuration") or get_training_configuration()
-        t_args = tr.get("train_args") or {}
-        emb_names = info.get("embedded_checkpoint_names") or {}
-        sha_short = str(info.get("weights_sha256") or "")[:12]
-        aligned = info.get("class_mapping_aligned_with_checkpoint")
+        det = info.get("detector") or {}
+        clf = info.get("classifier") or {}
+        det_sha = str(det.get("weights_sha256") or info.get("weights_sha256") or "")[:12]
+        clf_sha = str(clf.get("weights_sha256") or "")[:12]
 
         if lang == "ar":
-            map_line = (
-                f"- **ترتيب الكلاسات:** ملف الوزن الحالي `best.pt` وإعدادات التشغيل يتطابقان على `{info['serving_class_names']}` (`cls_remap={tr.get('cls_remap')}`)، لكن لم يُؤكد بيولوجياً بعد من خبير دواجن مستقل."
-                if aligned
-                else f"- **ترتيب الكلاسات:** داخل ملف الوزن `best.pt`: `{emb_names}`، بينما يستخدم التطبيق `{info['serving_class_names']}` (ولم يُؤكد بعد من خبير دواجن)."
-            )
             lines = [
-                f"- **نوع الموديل والإصدار:** {info['architecture']} (`weights/best.pt`, run=`{tr.get('train_run_name')}`, SHA-256=`{sha_short}...`, المهمة: `{info['task']}`, الكلاسات: {info['num_classes']}).",
-                f"- **حجم الإدخال والمعالجة:** الصور تُمدّد (Stretch-resize) إلى **{info['input_image_size']}×{info['input_image_size']}** RGB، مع عتبة كشف `CANDLE_CONF={info['confidence_threshold']}` وبوابة خلفية داكنة `MIN_DARK_FRAC={info['min_dark_fraction_gate']}`.",
-                map_line,
+                f"- **المعمارية ذات المرحلتين:**",
+                f"  1. **المرحلة الأولى (الكاشف):** {det.get('architecture', 'YOLOv8n')} (`weights/best.pt`, SHA-256=`{det_sha}...`) يحدد مكان البيضة الواحدة وصندوق التحديد (`Detection Confidence`).",
+                f"  2. **المرحلة الثانية (المصنّف):** {clf.get('architecture', 'EfficientNet-B0')} (`effnet_best.pt`, SHA-256=`{clf_sha}...`) يصنّف قصاصة البيضة (224×224 RGB) إلى `Fertile` أو `Infertile` (`Classification Confidence`).",
+                f"- **ترتيب كلاسات المصنّف:** `0=Fertile, 1=Infertile` (موثّق تقنياً من `effnet_best.pt`؛ ولا يزال التحقق البيولوجي المستقل من خبير دواجن قيد الانتظار).",
+                f"- **لماذا توجد نسبتَا ثقة؟** ثقة الكشف تخص وجود البيضة في الصندوق، بينما ثقة التصنيف تخص قرار الخصوبة من EfficientNet-B0 ولا يتم دمجهما أو أخذ متوسطهما.",
+                "- **القيود:** لا يفسّر الموديل الأوعية الدموية بالبكسل، ولا يحدد السبب البيولوجي لعدم الإخصاب، ولا يدعم فحص الصلاحية أو الشروخ.",
             ]
-            if training_focus or t_args:
-                lines.append(
-                    f"- **بيانات التدريب:** {tr.get('documented_summary')} "
-                    + (f"بيانات الـ checkpoint المسجلة: epoch={tr.get('checkpoint_epoch')}, train_args={t_args}." if t_args else "")
-                )
-            lines.append("- **القيود:** لا يفسّر الموديل الأوعية الدموية بالبكسل، ولا يحدد سبب عدم الإخصاب، ولا يدعم فحص الصلاحية أو الشروخ.")
             return "\n".join(lines)
 
-        map_line = (
-            f"- **Class Mapping:** Active checkpoint embedded names (`{emb_names}`) match serving config (`{info['serving_class_names']}`, `cls_remap={tr.get('cls_remap')}`). Historical `data.yaml` listed `0=Fertile, 1=Infertile`; independent poultry-expert validation remains pending."
-            if aligned
-            else f"- **Class Mapping Discrepancy:** Checkpoint embedded names = `{emb_names}`; serving config = `{info['serving_class_names']}` (not independently validated by a poultry expert)."
-        )
         lines = [
-            f"- **Model Architecture & Version:** {info['architecture']} (`weights/best.pt`, run=`{tr.get('train_run_name')}`, SHA-256=`{sha_short}...`, task=`{info['task']}`, classes={info['num_classes']}).",
-            f"- **Input & Inference:** Images are stretch-resized to **{info['input_image_size']}×{info['input_image_size']}** RGB, filtered at detection threshold `{info['confidence_threshold']}` after a dark-background check (`MIN_DARK_FRAC={info['min_dark_fraction_gate']}`).",
-            map_line,
+            f"- **Two-Stage Architecture:**",
+            f"  1. **Stage-1 Egg Detector:** {det.get('architecture', 'YOLOv8n')} (`weights/best.pt`, SHA-256=`{det_sha}...`) localizes the single egg bounding box (`detection_confidence`).",
+            f"  2. **Stage-2 Fertility Classifier:** {clf.get('architecture', 'EfficientNet-B0')} (`effnet_best.pt`, SHA-256=`{clf_sha}...`) classifies the 224×224 RGB egg ROI crop as `Fertile` or `Infertile` (`classification_confidence`).",
+            "- **Classifier Class Order:** `0=Fertile, 1=Infertile` (verified from `effnet_best.pt` metadata; independent poultry-expert biological validation remains pending).",
+            "- **Separate Confidences:** Detection confidence measures box localization certainty, while classification confidence measures EfficientNet-B0 fertility certainty; they are never averaged.",
+            "- **Limitations:** No pixel-level vessel segmentation, no biological cause diagnosis for infertility, and classification confidence is not guaranteed biological accuracy.",
         ]
-        if training_focus or t_args:
-            lines.append(
-                f"- **Training Config:** {tr.get('documented_summary')} "
-                + (f"Checkpoint metadata: epoch={tr.get('checkpoint_epoch')}, train_args={t_args}." if t_args else "")
-            )
-        lines.append("- **Limitations:** No pixel-level heatmaps/vessel segmentation, no biological cause diagnosis, and independent external real-world accuracy metrics are unavailable.")
         return "\n".join(lines)
 
     def _render_previous_scan(self, lang: str, facts: Dict[str, Any]) -> str:
@@ -457,8 +441,8 @@ class AssistantOrchestrator:
             msg = (
                 f"({reason_en})\n\n{mock_line}"
                 f"- **Decision status:** {status_text} (`{dec_status}`, accepted={scan_s.get('decision_accepted', False)}).{warn_line}\n"
-                f"- **Raw YOLO output:** provisional `{pred}` (raw class `{raw_cid}`) at **{conf_str}** confidence.{low_line}\n"
-                "- **Class mapping notice:** Serving labels (`0=Infertile, 1=Fertile`) are provisional based on visual inspection and not independently audited by a poultry expert.\n"
+                f"- **Two-Stage output:** EfficientNet-B0 classification `{pred}` (class `{raw_cid}`) at **{conf_str}** classification confidence.{low_line}\n"
+                "- **Class mapping notice:** Classifier labels (`0=Fertile, 1=Infertile`) are technically verified from `effnet_best.pt` and not independently audited by a poultry expert.\n"
                 f"- **General scientific context:** {typ}\n"
                 "- **Limitations:** The model does not inspect blood vessels directly, and refrigerated/table-egg conditions fall outside validated incubation conditions without proving biological fertility or infertility."
             )

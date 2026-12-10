@@ -47,7 +47,8 @@ def test_new_checkpoint_hash_changed_and_loaded():
     assert info["weights_sha256"] == sha
     assert info["checkpoint_loaded"] is True
     assert info["embedded_checkpoint_names"] == {0: "Infertile", 1: "Fertile"}
-    assert info["serving_class_names"] == {0: "Infertile", 1: "Fertile"}
+    assert info["serving_class_names"] == {0: "Fertile", 1: "Infertile"}
+    assert info["classifier"]["loaded"] is True
     assert info["class_mapping_aligned_with_checkpoint"] is True
     assert info["class_mapping_verified_by_expert"] is False
     assert info["train_run_name"] == "train_yolov8n_50ep_v3-2"
@@ -55,8 +56,9 @@ def test_new_checkpoint_hash_changed_and_loaded():
     det = EggDetector(weights, force_mock=False)
     assert det.mock is False
     assert det.weights_sha256 == sha
-    assert det.model_version == f"best.pt@{sha[:12]}"
-    assert det.embedded_names == {0: "Infertile", 1: "Fertile"}
+    assert det.detector_version == f"best.pt@{sha[:12]}"
+    assert det.classifier_loaded is True
+    assert det.embedded_names == {0: "Fertile", 1: "Infertile"}
 
 
 def test_class_mapping_aligned_but_still_provisional():
@@ -100,16 +102,19 @@ def test_current_eval_metrics_match_active_checkpoint_hash():
 def test_real_static_multiframe_and_version_tracking():
     weights = Path("weights/best.pt")
     zip_path = Path("data/datasets_clean.zip")
-    with zipfile.ZipFile(zip_path) as zf:
-        sample = sorted(n for n in zf.namelist() if n.startswith("datasets_clean/test/images/") and n.endswith(".jpg"))[0]
-        img_bytes = zf.read(sample)
+    if zip_path.is_file():
+        with zipfile.ZipFile(zip_path) as zf:
+            sample = sorted(n for n in zf.namelist() if n.startswith("datasets_clean/test/images/") and n.endswith(".jpg"))[0]
+            img_bytes = zf.read(sample)
+    else:
+        img_bytes = _encode_bgr(_synthetic_candling_bgr())
 
     det = EggDetector(weights, force_mock=False)
     r1 = run_prediction(det, img_bytes)
     assert r1["detected"] is True
     assert r1["model_sha256"] == det.weights_sha256
     assert r1["model_version"] == det.model_version
-    assert r1["class_mapping_used"] == {"0": "Infertile", "1": "Fertile"}
+    assert r1["class_mapping_used"] == {"0": "Fertile", "1": "Infertile"}
 
     rmf = run_multiframe_prediction(det, [img_bytes, img_bytes, img_bytes])
     assert rmf["detected"] is True

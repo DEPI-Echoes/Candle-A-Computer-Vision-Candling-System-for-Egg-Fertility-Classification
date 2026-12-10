@@ -85,13 +85,13 @@ def test_confidence_bands_thresholds_and_debug_mode():
 
     raw = _enc(_bright_clutter_egg_bgr())
 
-    # Threshold 0.15 captures both eggs in multi-egg list
-    dbg = run_prediction(FixedDet(), raw, analysis_mode="debug", conf_threshold=0.15, egg_scan_mode="multiple")
+    # Single-egg-only: primary detection is returned, secondary candidate is in secondary_candidates
+    dbg = run_prediction(FixedDet(), raw, analysis_mode="debug", conf_threshold=0.15)
     assert dbg["analysis_mode"] == "debug"
-    assert dbg["detected_count"] == 2
-    assert len(dbg["detections"]) == 2
+    assert dbg["detected_count"] == 1
+    assert len(dbg["detections"]) == 1
+    assert len(dbg["secondary_candidates"]) == 1
     assert dbg["detections"][0]["confidence_level"] == "moderate"
-    assert dbg["detections"][1]["confidence_level"] == "low"
     assert dbg["debug_telemetry"] is not None
     assert dbg["scientifically_verified"] is False
 

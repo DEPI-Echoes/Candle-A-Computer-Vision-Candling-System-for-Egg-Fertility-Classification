@@ -48,29 +48,45 @@ export const candleApi = {
     file: File | Blob,
     fileName = 'egg.jpg',
     metadata?: EggMetadata | null,
-    options?: { analysisMode?: string; confThreshold?: number; eggScanMode?: string },
+    options?: {
+      analysisMode?: string
+      confThreshold?: number
+      includeAnnotated?: boolean
+      inputMode?: string
+      signal?: AbortSignal
+    },
   ): Promise<PredictResponse> {
     const fd = new FormData()
     fd.append('file', file, fileName)
     appendMetadata(fd, metadata)
     if (options?.analysisMode) fd.append('analysis_mode', options.analysisMode)
     if (options?.confThreshold != null) fd.append('conf_threshold', String(options.confThreshold))
-    if (options?.eggScanMode) fd.append('egg_scan_mode', options.eggScanMode)
-    return requestJson<PredictResponse>('/predict', { method: 'POST', body: fd })
+    if (options?.includeAnnotated !== undefined) {
+      fd.append('include_annotated', String(options.includeAnnotated))
+    }
+    if (options?.inputMode) fd.append('input_mode', options.inputMode)
+    return requestJson<PredictResponse>('/predict', {
+      method: 'POST',
+      body: fd,
+      signal: options?.signal,
+    })
   },
 
   predictMultiframe(
     files: Blob[],
     metadata?: EggMetadata | null,
-    options?: { analysisMode?: string; confThreshold?: number; eggScanMode?: string },
+    options?: { analysisMode?: string; confThreshold?: number; signal?: AbortSignal },
   ): Promise<PredictResponse> {
     const fd = new FormData()
     files.forEach((f, idx) => fd.append('files', f, `frame_${idx}.jpg`))
     appendMetadata(fd, metadata)
     if (options?.analysisMode) fd.append('analysis_mode', options.analysisMode)
     if (options?.confThreshold != null) fd.append('conf_threshold', String(options.confThreshold))
-    if (options?.eggScanMode) fd.append('egg_scan_mode', options.eggScanMode)
-    return requestJson<PredictResponse>('/predict/multiframe', { method: 'POST', body: fd })
+    return requestJson<PredictResponse>('/predict/multiframe', {
+      method: 'POST',
+      body: fd,
+      signal: options?.signal,
+    })
   },
 
   chat(

@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import pytest
 
 from src.tools.dataset_tools import (
+    DEFAULT_ZIP_PATH,
     build_dataset_profile,
     get_class_distribution,
     get_dataset_cleaning_report,
@@ -20,6 +22,7 @@ from src.tools.model_tools import (
 from src.tools.project_tools import get_project_capabilities
 
 
+@pytest.mark.skipif(not DEFAULT_ZIP_PATH.is_file(), reason="data/datasets_clean.zip not present in workspace")
 def test_dataset_profile_matches_actual_zip_counts(tmp_path):
     out_file = tmp_path / "profile.json"
     prof = build_dataset_profile(out_path=out_file, write_file=True)
@@ -67,8 +70,9 @@ def test_dataset_query_tools():
 def test_model_tools_and_no_invented_metrics():
     info = get_model_information()
     assert info["input_image_size"] == 640
-    assert info["serving_class_names"] == {0: "Infertile", 1: "Fertile"}
-    assert info["dataset_config_class_names"] == {0: "Fertile", 1: "Infertile"}
+    assert info["serving_class_names"] == {0: "Fertile", 1: "Infertile"}
+    assert info["detector"]["embedded_names"] == {0: "Infertile", 1: "Fertile"}
+    assert info["dataset_config_class_names"] == {0: "Infertile", 1: "Fertile"}
     assert info["class_mapping_verified_by_expert"] is False
 
     metrics = get_available_model_metrics()

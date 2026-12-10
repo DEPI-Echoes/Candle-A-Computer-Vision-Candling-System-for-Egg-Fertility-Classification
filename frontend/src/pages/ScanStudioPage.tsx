@@ -1,32 +1,43 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
+  Activity,
   AlertTriangle,
   Bot,
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Download,
   Eye,
+  EyeOff,
+  FlipHorizontal2,
+  ImagePlus,
   Layers,
   Maximize2,
-  Minimize2,
+  Pause,
+  Play,
   RefreshCw,
   RotateCcw,
-  ScanSearch,
+  Save,
   Sparkles,
   Trash2,
-  Upload,
+  Video,
   VideoOff,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { candleApi } from '../api/client'
+import { BoundingBoxOverlay } from '../components/BoundingBoxOverlay'
 import { useApp } from '../context/AppContext'
 import { tFor } from '../i18n/translations'
-import type { EggMetadata, ScanRecord } from '../types/candle'
-import { analysisModeLabel, confidenceBadgeInfo, decisionBadgeInfo, formatPctClean, translateWarningCode } from '../utils/decisionUi'
+import type { EggMetadata, PredictResponse, ScanRecord } from '../types/candle'
+import {
+  confidenceBadgeInfo,
+  decisionBadgeInfo,
+  formatPctClean,
+  translateWarningCode,
+} from '../utils/decisionUi'
 
 type InputMode = 'upload' | 'snapshot' | 'live'
 
@@ -34,1108 +45,1377 @@ function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onloadend = () => {
-      const s = String(reader.result || '')
-      const idx = s.indexOf(',')
-      resolve(idx >= 0 ? s.slice(idx + 1) : s)
+      const res = String(reader.result || '')
+      const idx = res.indexOf(',')
+      resolve(idx >= 0 ? res.slice(idx + 1) : res)
     }
     reader.onerror = reject
     reader.readAsDataURL(blob)
   })
 }
 
+function sanitizeDisplayName(name: string | undefined | null, fallback = 'egg_image.jpg'): string {
+  if (!name) return fallback
+  if (name.startsWith('data:') || name.length > 120) return fallback
+  return name
+}
+
 export const ScanStudioPage: React.FC = () => {
-  const { lang, analysisMode, eggScanMode, setEggScanMode, detectionThreshold, addScan, activeScan, setWorkspace, explainScanWithAi, pushToast } = useApp()
+  const {
+    lang,
+    analysisMode,
+    detectionThreshold,
+    addScan,
+    activeScan,
+    setActiveScanId,
+    explainScanWithAi,
+    pushToast,
+  } = useApp()
   const t = tFor(lang)
+  const reduceMotion = useReducedMotion()
 
   const [mode, setMode] = useState<InputMode>('upload')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [analyzing, setAnalyzing] = useState(false)
-  const [dragActive, setDragActive] = useState(false)
+  const [displayName, setDisplayName] = useState<string>('')
+  const [lastResult, setLastResult] = useState<ScanRecord | null>(() => activeScan ?? null)
+  const [inputGen, setInputGen] = useState<number>(0)
+  const [resultGen, setResultGen] = useState<number>(0)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [showOverlay, setShowOverlay] = useState(true)
   const [zoom, setZoom] = useState(1)
   const [fullscreen, setFullscreen] = useState(false)
-  const [qualityOpen, setQualityOpen] = useState(false)
-  const [techOpen, setTechOpen] = useState(() => analysisMode === 'debug')
-  const [limitsOpen, setLimitsOpen] = useState(false)
-  const [selectedEggIdx, setSelectedEggIdx] = useState(0)
-  const [lastResult, setLastResult] = useState<ScanRecord | null>(activeScan)
+  const [dragOver, setDragOver] = useState(false)
+  const [showTechnical, setShowTechnical] = useState(analysisMode === 'debug')
+  const [showMetadata, setShowMetadata] = useState(false)
 
-  // Optional Egg Metadata
-  const [metaOpen, setMetaOpen] = useState(false)
-  const [eggMeta, setEggMeta] = useState<EggMetadata>({
-    egg_source: 'unknown',
-    incubation_status: 'unknown',
-    incubation_day: null,
-    storage_condition: 'unknown',
-    shell_color: 'unknown',
-    notes: '',
-  })
+  // Optional single-egg metadata
+  const [eggSource, setEggSource] = useState<EggMetadata['egg_source']>('unknown')
+  const [incubationStatus, setIncubationStatus] = useState<EggMetadata['incubation_status']>('unknown')
+  const [incubationDay, setIncubationDay] = useState<string>('')
+  const [storageCondition, setStorageCondition] = useState<EggMetadata['storage_condition']>('unknown')
+  const [shellColor, setShellColor] = useState<EggMetadata['shell_color']>('unknown')
+  const [notes, setNotes] = useState<string>('')
 
-  // Camera snapshot + multi-frame burst state
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
+  // Camera & Live Analysis state
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
-  const [multiframeMode, setMultiframeMode] = useState(() => analysisMode === 'scientific')
-  const [showCameraGuide, setShowCameraGuide] = useState(false)
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('')
+  const [mirrored, setMirrored] = useState<boolean>(false)
+  const [showCameraGuide, setShowCameraGuide] = useState<boolean>(false)
+  const [videoDims, setVideoDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+  const [imgDims, setImgDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+
+  const [liveRunning, setLiveRunning] = useState(false)
+  const [livePaused, setLivePaused] = useState(false)
+  const [liveResult, setLiveResult] = useState<PredictResponse | null>(null)
+  const [liveLatencyMs, setLiveLatencyMs] = useState<number | null>(null)
+  const [liveFps, setLiveFps] = useState<number | null>(null)
+
+  const [burstFrames, setBurstFrames] = useState<Array<{ blob: Blob; url: string }>>([])
+
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const imageStageRef = useRef<HTMLDivElement | null>(null)
+  const liveStageRef = useRef<HTMLDivElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const inputGenRef = useRef<number>(0)
+  const predictAbortRef = useRef<AbortController | null>(null)
+  const liveAbortRef = useRef<AbortController | null>(null)
+  const liveSessionRef = useRef<number>(0)
+  const liveInFlightRef = useRef<boolean>(false)
+  const liveTimerRef = useRef<number | null>(null)
+  const liveMissCountRef = useRef<number>(0)
+  const liveLastDetectedRef = useRef<PredictResponse | null>(null)
+  const previewUrlRef = useRef<string | null>(null)
 
   useEffect(() => {
-    setTechOpen(analysisMode === 'debug')
-    setMultiframeMode(analysisMode === 'scientific')
+    previewUrlRef.current = previewUrl
+  }, [previewUrl])
+
+  useEffect(() => {
+    if (analysisMode === 'debug') setShowTechnical(true)
   }, [analysisMode])
 
+  // Sync only when user opens a scan from History while no local file is staged
   useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((tr) => tr.stop())
+    if (activeScan && !selectedFile && !previewUrl && activeScan.scan_id !== lastResult?.scan_id) {
+      setLastResult(activeScan)
+      setResultGen(inputGenRef.current)
     }
+  }, [activeScan, selectedFile, previewUrl, lastResult?.scan_id])
+
+  const clearLiveTimer = () => {
+    if (liveTimerRef.current != null) {
+      window.clearTimeout(liveTimerRef.current)
+      liveTimerRef.current = null
+    }
+  }
+
+  const stopCamera = useCallback(() => {
+    liveSessionRef.current += 1
+    clearLiveTimer()
+    if (liveAbortRef.current) {
+      liveAbortRef.current.abort()
+      liveAbortRef.current = null
+    }
+    liveInFlightRef.current = false
+    liveMissCountRef.current = 0
+    liveLastDetectedRef.current = null
+    setLiveRunning(false)
+    setLivePaused(false)
+    setLiveResult(null)
+    setLiveLatencyMs(null)
+    setLiveFps(null)
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop())
+      streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setVideoDims({ w: 0, h: 0 })
+    setCameraActive(false)
   }, [])
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((tr) => tr.stop())
-    streamRef.current = null
-    setCameraActive(false)
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      stopCamera()
+      predictAbortRef.current?.abort()
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    }
+  }, [stopCamera])
+
+  // Attach active MediaStream to <video> whenever cameraActive or mode changes
+  useEffect(() => {
+    const v = videoRef.current
+    const stream = streamRef.current
+    if (!cameraActive || !v || !stream) return
+    if (v.srcObject !== stream) {
+      v.srcObject = stream
+    }
+    v.play().catch(() => {
+      // Autoplay policies handled via muted+playsInline
+    })
+  }, [cameraActive, mode])
+
+  const refreshCameras = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      const videoInputs = devices.filter((d) => d.kind === 'videoinput')
+      setCameras(videoInputs)
+      if (!selectedCameraId && videoInputs.length > 0) {
+        setSelectedCameraId(videoInputs[0].deviceId)
+      }
+    } catch {
+      // Ignore device enumeration errors
+    }
+  }, [selectedCameraId])
+
+  const mapCameraError = (err: unknown): string => {
+    if (!window.isSecureContext) return t.scan.camErrInsecure
+    const name = err instanceof DOMException ? err.name : ''
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return t.scan.camErrDenied
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') return t.scan.camErrNotFound
+    if (name === 'NotReadableError' || name === 'TrackStartError') return t.scan.camErrInUse
+    return err instanceof Error && err.message ? `${t.scan.camErrGeneric} (${err.message})` : t.scan.camErrGeneric
   }
 
-  const startCamera = async () => {
+  const startCamera = async (overrideDeviceId?: string) => {
     setCameraError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError(window.isSecureContext ? t.scan.camErrNotFound : t.scan.camErrInsecure)
+      return
+    }
+    stopCamera()
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      const targetId = overrideDeviceId ?? selectedCameraId
+      const videoConstraint: MediaTrackConstraints = targetId
+        ? { deviceId: { exact: targetId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false })
       streamRef.current = stream
       setCameraActive(true)
-      window.setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-        }
-      }, 50)
+      await refreshCameras()
     } catch (err) {
-      setCameraError(err instanceof Error ? err.message : 'Camera access denied or unavailable.')
+      setCameraError(mapCameraError(err))
+      setCameraActive(false)
     }
   }
 
-  const handleFileSelect = (file: File | null) => {
-    if (!file) return
-    const validTypes = ['image/jpeg', 'image/png', 'image/jpg']
-    if (!validTypes.includes(file.type.toLowerCase()) && !/\.(jpe?g|png)$/i.test(file.name)) {
-      pushToast({
-        kind: 'error',
-        title: lang === 'ar' ? 'صيغة غير مدعومة' : 'Unsupported file format',
-        detail: 'Use .jpg, .jpeg, or .png',
-      })
-      return
+  const metadataPayload = useCallback((): EggMetadata | null => {
+    const dayNum = incubationDay.trim() ? Number(incubationDay.trim()) : null
+    const hasCustom =
+      eggSource !== 'unknown' ||
+      incubationStatus !== 'unknown' ||
+      dayNum != null ||
+      storageCondition !== 'unknown' ||
+      shellColor !== 'unknown' ||
+      notes.trim().length > 0
+    if (!hasCustom) return null
+    return {
+      egg_source: eggSource,
+      incubation_status: incubationStatus,
+      incubation_day: dayNum != null && !Number.isNaN(dayNum) ? Math.max(0, Math.min(30, dayNum)) : null,
+      storage_condition: storageCondition,
+      shell_color: shellColor,
+      notes: notes.trim() || null,
     }
-    if (file.size > 10 * 1024 * 1024) {
-      pushToast({
-        kind: 'error',
-        title: lang === 'ar' ? 'حجم الصورة كبير جداً' : 'File exceeds 10 MB limit',
-      })
-      return
+  }, [eggSource, incubationStatus, incubationDay, storageCondition, shellColor, notes])
+
+  const handleFileSelect = useCallback(
+    (file: File | null) => {
+      if (!file) return
+      const nextGen = inputGenRef.current + 1
+      inputGenRef.current = nextGen
+      setInputGen(nextGen)
+
+      if (predictAbortRef.current) {
+        predictAbortRef.current.abort()
+        predictAbortRef.current = null
+      }
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current)
+      }
+
+      burstFrames.forEach((b) => URL.revokeObjectURL(b.url))
+      setBurstFrames([])
+      setLastResult(null)
+      setActiveScanId(null)
+      setError(null)
+      setBusy(false)
+      setZoom(1)
+      setShowOverlay(true)
+      setImgDims({ w: 0, h: 0 })
+
+      const url = URL.createObjectURL(file)
+      setSelectedFile(file)
+      setPreviewUrl(url)
+      setDisplayName(sanitizeDisplayName(file.name))
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    },
+    [burstFrames, setActiveScanId],
+  )
+
+  const clearSelection = useCallback(() => {
+    const nextGen = inputGenRef.current + 1
+    inputGenRef.current = nextGen
+    setInputGen(nextGen)
+    predictAbortRef.current?.abort()
+    predictAbortRef.current = null
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
     }
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-    setSelectedFile(file)
-    setPreviewUrl(URL.createObjectURL(file))
+    burstFrames.forEach((b) => URL.revokeObjectURL(b.url))
+    setBurstFrames([])
+    setSelectedFile(null)
+    setPreviewUrl(null)
+    setDisplayName('')
+    setLastResult(null)
+    setActiveScanId(null)
+    setError(null)
+    setBusy(false)
     setZoom(1)
-  }
+    setImgDims({ w: 0, h: 0 })
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }, [burstFrames, setActiveScanId])
 
-  const cleanMetaPayload = (): EggMetadata => ({
-    egg_source: eggMeta.egg_source || 'unknown',
-    incubation_status: eggMeta.incubation_status || 'unknown',
-    incubation_day: eggMeta.incubation_day,
-    storage_condition: eggMeta.storage_condition || 'unknown',
-    shell_color: eggMeta.shell_color || 'unknown',
-    notes: eggMeta.notes?.trim() ? eggMeta.notes.trim() : null,
-  })
+  const runAnalysis = async (
+    blob: Blob,
+    fileName: string,
+    sourceMode: 'upload' | 'snapshot' | 'live',
+    gen: number,
+  ) => {
+    predictAbortRef.current?.abort()
+    const controller = new AbortController()
+    predictAbortRef.current = controller
+    setBusy(true)
+    setError(null)
 
-  const runAnalysis = async (blob: Blob, name: string, sourceMode: 'upload' | 'snapshot') => {
-    if (analyzing) return
-    setAnalyzing(true)
     try {
-      const [pred, origB64] = await Promise.all([
-        candleApi.predict(blob, name, cleanMetaPayload(), {
+      const [res, origB64] = await Promise.all([
+        candleApi.predict(blob, fileName, metadataPayload(), {
           analysisMode,
           confThreshold: detectionThreshold,
-          eggScanMode,
+          includeAnnotated: true,
+          inputMode: sourceMode,
+          signal: controller.signal,
         }),
         blobToBase64(blob),
       ])
+
+      if (gen !== inputGenRef.current || controller.signal.aborted) {
+        return
+      }
+
       const record: ScanRecord = {
-        ...pred,
-        scan_id: pred.scan_id || `scan_${Date.now().toString(36)}`,
-        scan_timestamp: pred.scan_timestamp || new Date().toISOString(),
+        ...res,
+        scan_id: res.scan_id || `scan_${Date.now()}`,
+        scan_timestamp: res.scan_timestamp || new Date().toISOString(),
         original_image_b64: origB64,
-        file_name: name,
+        file_name: sanitizeDisplayName(fileName),
         source_mode: sourceMode,
       }
       setLastResult(record)
-      setSelectedEggIdx(0)
+      setResultGen(gen)
       addScan(record)
-      setShowOverlay(true)
-      setZoom(1)
-      const badge = decisionBadgeInfo(pred.decision_status, lang)
-      pushToast({
-        kind: pred.decision_accepted ? 'success' : 'warning',
-        title: `${badge.label}${pred.confidence != null ? ` (${Math.round(pred.confidence * 100)}%)` : ''}`,
-        detail: pred.mock ? t.common.mockMode : t.common.realMode,
-      })
-    } catch (err) {
-      pushToast({
-        kind: 'error',
-        title: lang === 'ar' ? 'فشل التحليل' : 'Scan failed',
-        detail: err instanceof Error ? err.message : 'Unknown error',
-      })
-    } finally {
-      setAnalyzing(false)
-    }
-  }
 
-  const grabVideoBlob = async (vid: HTMLVideoElement): Promise<Blob | null> => {
-    const canvas = document.createElement('canvas')
-    canvas.width = vid.videoWidth
-    canvas.height = vid.videoHeight
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.drawImage(vid, 0, 0)
-    return new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.92))
-  }
-
-  const captureSnapshot = async () => {
-    const vid = videoRef.current
-    if (!vid || !vid.videoWidth || analyzing) return
-
-    if (!multiframeMode) {
-      const blob = await grabVideoBlob(vid)
-      if (!blob) return
-      const url = URL.createObjectURL(blob)
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
-      setPreviewUrl(url)
-      setSelectedFile(null)
-      await runAnalysis(blob, `snapshot_${Date.now()}.jpg`, 'snapshot')
-      return
-    }
-
-    // Multi-frame burst capture (3 frames, 320ms apart, unmodified raw video frames)
-    setAnalyzing(true)
-    try {
-      const blobs: Blob[] = []
-      for (let i = 0; i < 3; i++) {
-        const b = await grabVideoBlob(vid)
-        if (b) blobs.push(b)
-        if (i < 2) await new Promise((r) => setTimeout(r, 320))
+      if (!res.detected) {
+        pushToast({ kind: 'info', title: t.scan.noEggDetected, detail: res.message })
+      } else if (res.classification_status === 'unavailable') {
+        pushToast({ kind: 'warning', title: t.scan.classificationUnavailable, detail: res.message })
       }
-      if (blobs.length < 2) {
-        if (blobs[0]) await runAnalysis(blobs[0], `snapshot_${Date.now()}.jpg`, 'snapshot')
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (gen !== inputGenRef.current) return
+      const msg = err instanceof Error ? err.message : 'Prediction failed'
+      setError(msg)
+      pushToast({ kind: 'error', title: 'Scan failed', detail: msg })
+    } finally {
+      if (gen === inputGenRef.current) {
+        setBusy(false)
+      }
+    }
+  }
+
+  const grabVideoBlob = useCallback((): Promise<Blob> => {
+    return new Promise((resolve, reject) => {
+      const video = videoRef.current
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        reject(new Error('Camera frame is not ready yet.'))
         return
       }
-      const url = URL.createObjectURL(blobs[0])
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
-      setPreviewUrl(url)
-      setSelectedFile(null)
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('Canvas unavailable'))
+        return
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Could not encode video frame'))),
+        'image/jpeg',
+        0.9,
+      )
+    })
+  }, [])
 
-      const [pred, origB64] = await Promise.all([
-        candleApi.predictMultiframe(blobs, cleanMetaPayload(), {
-          analysisMode,
-          confThreshold: detectionThreshold,
-          eggScanMode,
-        }),
-        blobToBase64(blobs[0]),
-      ])
+  const captureSnapshot = async () => {
+    try {
+      const blob = await grabVideoBlob()
+      const nextGen = inputGenRef.current + 1
+      inputGenRef.current = nextGen
+      setInputGen(nextGen)
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+      const url = URL.createObjectURL(blob)
+      const file = new File([blob], `snapshot_${Date.now()}.jpg`, { type: 'image/jpeg' })
+      setLastResult(null)
+      setActiveScanId(null)
+      setError(null)
+      setSelectedFile(file)
+      setPreviewUrl(url)
+      setDisplayName(file.name)
+      await runAnalysis(blob, file.name, 'snapshot', nextGen)
+    } catch (err) {
+      setCameraError(err instanceof Error ? err.message : 'Snapshot failed')
+    }
+  }
+
+  const captureBurst3 = async () => {
+    if (!cameraActive) return
+    setBusy(true)
+    setError(null)
+    try {
+      const captured: Array<{ blob: Blob; url: string }> = []
+      for (let i = 0; i < 3; i++) {
+        const blob = await grabVideoBlob()
+        captured.push({ blob, url: URL.createObjectURL(blob) })
+        if (i < 2) await new Promise((r) => setTimeout(r, 320))
+      }
+      burstFrames.forEach((b) => URL.revokeObjectURL(b.url))
+      setBurstFrames(captured)
+
+      const nextGen = inputGenRef.current + 1
+      inputGenRef.current = nextGen
+      setInputGen(nextGen)
+      const res = await candleApi.predictMultiframe(
+        captured.map((c) => c.blob),
+        metadataPayload(),
+        { analysisMode, confThreshold: detectionThreshold },
+      )
+      if (nextGen !== inputGenRef.current) return
+      const bestIdx = res.multiframe?.best_frame_index ?? 0
+      const bestBlob = captured[bestIdx]?.blob ?? captured[0].blob
+      const origB64 = await blobToBase64(bestBlob)
       const record: ScanRecord = {
-        ...pred,
-        scan_id: pred.scan_id || `mf_${Date.now().toString(36)}`,
-        scan_timestamp: pred.scan_timestamp || new Date().toISOString(),
+        ...res,
+        scan_id: res.scan_id || `burst_${Date.now()}`,
+        scan_timestamp: res.scan_timestamp || new Date().toISOString(),
         original_image_b64: origB64,
-        file_name: `multiframe_3x_${Date.now()}.jpg`,
+        file_name: `multiframe_burst_${Date.now()}.jpg`,
         source_mode: 'multiframe',
       }
       setLastResult(record)
-      setSelectedEggIdx(0)
+      setResultGen(nextGen)
       addScan(record)
-      setShowOverlay(true)
-      setZoom(1)
-      const badge = decisionBadgeInfo(pred.decision_status, lang)
-      pushToast({
-        kind: pred.decision_accepted ? 'success' : 'warning',
-        title: `${badge.label} (3 frames)`,
-        detail: pred.multiframe
-          ? `Agreement: ${Math.round(pred.multiframe.agreement_ratio * 100)}%`
-          : undefined,
-      })
     } catch (err) {
-      pushToast({
-        kind: 'error',
-        title: lang === 'ar' ? 'فشل التحليل متعدد الإطارات' : 'Multi-frame capture failed',
-        detail: err instanceof Error ? err.message : 'Unknown error',
-      })
+      const msg = err instanceof Error ? err.message : 'Multi-frame capture failed'
+      setError(msg)
+      pushToast({ kind: 'error', title: 'Burst capture failed', detail: msg })
     } finally {
-      setAnalyzing(false)
+      setBusy(false)
     }
   }
 
-  const clearSelection = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
-    setSelectedFile(null)
-    setPreviewUrl(null)
-    setLastResult(null)
-    setZoom(1)
+  // Bounded single-flight Live Camera inference loop (~3-5 FPS adaptive)
+  const scheduleNextLiveFrame = useCallback(
+    (sessionId: number, delayMs: number) => {
+      clearLiveTimer()
+      liveTimerRef.current = window.setTimeout(async () => {
+        if (sessionId !== liveSessionRef.current) return
+        if (liveInFlightRef.current) {
+          scheduleNextLiveFrame(sessionId, 120)
+          return
+        }
+        const video = videoRef.current
+        if (!video || !video.videoWidth || !video.videoHeight) {
+          scheduleNextLiveFrame(sessionId, 250)
+          return
+        }
+
+        liveInFlightRef.current = true
+        const controller = new AbortController()
+        liveAbortRef.current = controller
+        const t0 = performance.now()
+
+        try {
+          const blob = await grabVideoBlob()
+          if (sessionId !== liveSessionRef.current || controller.signal.aborted) return
+
+          const res = await candleApi.predict(blob, 'live_frame.jpg', metadataPayload(), {
+            analysisMode,
+            confThreshold: detectionThreshold,
+            includeAnnotated: false,
+            inputMode: 'live',
+            signal: controller.signal,
+          })
+          if (sessionId !== liveSessionRef.current || controller.signal.aborted) return
+
+          const latency = Math.round(performance.now() - t0)
+          setLiveLatencyMs(latency)
+          setLiveFps(Math.round((1000 / Math.max(latency, 180)) * 10) / 10)
+
+          if (res.detected) {
+            liveMissCountRef.current = 0
+            liveLastDetectedRef.current = res
+            setLiveResult(res)
+          } else {
+            liveMissCountRef.current += 1
+            if (liveMissCountRef.current >= 2) {
+              liveLastDetectedRef.current = null
+              setLiveResult(res)
+            }
+          }
+
+          const nextDelay = Math.max(200, Math.min(900, Math.round(latency * 0.6)))
+          scheduleNextLiveFrame(sessionId, nextDelay)
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          if (sessionId !== liveSessionRef.current) return
+          const msg = err instanceof Error ? err.message : 'Live inference error'
+          setError(msg)
+          scheduleNextLiveFrame(sessionId, 750)
+        } finally {
+          liveInFlightRef.current = false
+        }
+      }, delayMs)
+    },
+    [analysisMode, detectionThreshold, grabVideoBlob, metadataPayload],
+  )
+
+  const startLiveAnalysis = async () => {
+    setError(null)
+    if (!cameraActive) {
+      await startCamera()
+    }
+    const sid = liveSessionRef.current + 1
+    liveSessionRef.current = sid
+    setLiveRunning(true)
+    setLivePaused(false)
+    scheduleNextLiveFrame(sid, 150)
   }
 
-  const exportJson = () => {
-    if (!lastResult) return
-    const { annotated_image_b64, original_image_b64, ...clean } = lastResult
-    const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `candle_${lastResult.scan_id}.json`
-    a.click()
+  const pauseLiveAnalysis = () => {
+    liveSessionRef.current += 1
+    clearLiveTimer()
+    liveAbortRef.current?.abort()
+    liveAbortRef.current = null
+    liveInFlightRef.current = false
+    setLivePaused(true)
   }
 
-  const activeImageSrc = lastResult
-    ? `data:image/jpeg;base64,${showOverlay ? lastResult.annotated_image_b64 : lastResult.original_image_b64}`
-    : previewUrl
+  const resumeLiveAnalysis = () => {
+    if (!cameraActive) return
+    const sid = liveSessionRef.current + 1
+    liveSessionRef.current = sid
+    setLiveRunning(true)
+    setLivePaused(false)
+    scheduleNextLiveFrame(sid, 120)
+  }
 
-  const detections = lastResult?.detections ?? []
-  const activeDet = detections[selectedEggIdx] ?? detections[0] ?? null
-  const displayPred = activeDet?.prediction ?? lastResult?.provisional_prediction ?? lastResult?.prediction
-  const displayConf = activeDet?.confidence ?? lastResult?.confidence ?? null
-  const displayConfLevel = activeDet?.confidence_level ?? lastResult?.confidence_level ?? 'none'
-  const confPct = displayConf != null ? Math.round(displayConf * 100) : 0
-  const confDisplay = formatPctClean(displayConf)
-  const confBadge = confidenceBadgeInfo(displayConfLevel, lang)
-  const ringRadius = 38
-  const ringCirc = 2 * Math.PI * ringRadius
-  const ringDash = ringCirc - (confPct / 100) * ringCirc
-  const badge = lastResult ? decisionBadgeInfo(lastResult.decision_status, lang) : null
-  const iq = activeDet?.image_quality ?? lastResult?.image_quality
-  const detectedCount = lastResult?.detected_count ?? (detections.length || (lastResult?.detected ? 1 : 0))
+  const saveLiveFrameToHistory = async () => {
+    try {
+      const blob = await grabVideoBlob()
+      const nextGen = inputGenRef.current + 1
+      inputGenRef.current = nextGen
+      setInputGen(nextGen)
+      await runAnalysis(blob, `live_capture_${Date.now()}.jpg`, 'live', nextGen)
+      pushToast({
+        kind: 'success',
+        title: lang === 'ar' ? 'تم حفظ اللقطة في السجل' : 'Frame saved to Scan History',
+      })
+    } catch (err) {
+      setCameraError(err instanceof Error ? err.message : 'Could not save frame')
+    }
+  }
+
+  const handleModeSwitch = (next: InputMode) => {
+    if (next === mode) return
+    if (next === 'upload') {
+      stopCamera()
+    } else if (mode === 'live' && next === 'snapshot') {
+      pauseLiveAnalysis()
+      setLiveRunning(false)
+      setLivePaused(false)
+    }
+    setError(null)
+    setMode(next)
+  }
+
+  const currentResult = useMemo(() => {
+    if (mode === 'live') return liveResult
+    return resultGen === inputGen ? lastResult : null
+  }, [mode, liveResult, resultGen, inputGen, lastResult])
+
+  const activeImageSrc = useMemo(() => {
+    if (previewUrl) return previewUrl
+    if (resultGen === inputGen && lastResult?.original_image_b64) {
+      return `data:image/jpeg;base64,${lastResult.original_image_b64}`
+    }
+    return null
+  }, [previewUrl, resultGen, inputGen, lastResult])
+
+  const badge = currentResult ? decisionBadgeInfo(currentResult.decision_status, lang) : null
+  const clfConf = currentResult
+    ? currentResult.classification_confidence ?? currentResult.confidence ?? null
+    : null
+  const detConf = currentResult ? currentResult.detection_confidence ?? null : null
+  const clfBadge = confidenceBadgeInfo(currentResult?.confidence_level, lang)
+  const boxAccent =
+    currentResult?.prediction === 'Fertile'
+      ? '#34d399'
+      : currentResult?.prediction === 'Infertile'
+        ? '#ffb65c'
+        : '#2dd4bf'
+
+  const tabs: Array<{ id: InputMode; label: string; icon: React.FC<{ className?: string }> }> = [
+    { id: 'upload', label: t.scan.modes.upload, icon: ImagePlus },
+    { id: 'snapshot', label: t.scan.modes.snapshot, icon: Camera },
+    { id: 'live', label: t.scan.modes.live, icon: Video },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* Header & Mode Selector */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{t.scan.title}</h2>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">{t.scan.subtitle}</p>
+    <div className="mx-auto max-w-7xl space-y-5 min-w-0">
+      {/* Compact Header + Input Mode Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{t.scan.title}</h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-teal)]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-teal)]">
+              <Sparkles className="h-3 w-3" />
+              {analysisMode.toUpperCase()}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs sm:text-sm text-[var(--text-secondary)]">{t.scan.subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
-            <button
-              type="button"
-              data-testid="studio-egg-single"
-              onClick={() => setEggScanMode('single')}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                eggScanMode === 'single'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--accent-teal)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {lang === 'ar' ? 'بيضة واحدة' : 'Single Egg'}
-            </button>
-            <button
-              type="button"
-              data-testid="studio-egg-multiple"
-              onClick={() => setEggScanMode('multiple')}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                eggScanMode === 'multiple'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--accent-teal)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {lang === 'ar' ? 'بيض متعدد' : 'Multiple Eggs'}
-            </button>
-          </div>
-
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
-          {(
-            [
-              { id: 'upload', label: t.scan.modes.upload, icon: Upload },
-              { id: 'snapshot', label: t.scan.modes.snapshot, icon: Camera },
-              { id: 'live', label: t.scan.modes.live, icon: VideoOff },
-            ] as const
-          ).map((m) => {
-            const Icon = m.icon
-            const active = mode === m.id
+        <div
+          role="tablist"
+          aria-label="Scan input mode"
+          className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-sm"
+        >
+          {tabs.map((tab) => {
+            const Icon = tab.icon
+            const active = mode === tab.id
             return (
               <button
-                key={m.id}
+                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setMode(m.id)
-                  if (m.id !== 'snapshot') stopCamera()
-                }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
+                role="tab"
+                aria-selected={active}
+                data-testid={`tab-${tab.id}`}
+                onClick={() => handleModeSwitch(tab.id)}
+                className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? 'bg-[var(--bg-elevated)] text-[var(--accent-amber)] shadow-xs'
+                    ? 'bg-[var(--accent-teal)] text-slate-950 shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                <span>{m.label}</span>
+                <span>{tab.label}</span>
               </button>
             )
-            })}
-          </div>
+          })}
         </div>
       </div>
 
-      {/* Collapsible Egg Context Metadata */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-        <button
-          type="button"
-          onClick={() => setMetaOpen((o) => !o)}
-          className="flex w-full items-center justify-between text-xs font-semibold"
-        >
-          <span className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-[var(--accent-teal)]" />
-            <span>
-              {lang === 'ar'
-                ? 'بيانات سياق البيضة (اختيارية — لتقييم ظروف التشغيل دون تغيير ناتج YOLO)'
-                : 'Egg Context Metadata (optional — checks operating conditions without altering raw YOLO output)'}
-            </span>
-          </span>
-          {metaOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </button>
-
-        {metaOpen && (
-          <div className="mt-3 grid gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
-            <div>
-              <label className="mb-1 block text-[var(--text-secondary)]">
-                {lang === 'ar' ? 'مصدر البيضة' : 'Egg Source'}
-              </label>
-              <select
-                value={eggMeta.egg_source}
-                onChange={(e) => setEggMeta((p) => ({ ...p, egg_source: e.target.value as any }))}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
-              >
-                <option value="unknown">Unknown</option>
-                <option value="hatching_egg">Hatching Egg</option>
-                <option value="table_egg">Table / Commercial Egg</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[var(--text-secondary)]">
-                {lang === 'ar' ? 'حالة التحضين' : 'Incubation Status'}
-              </label>
-              <select
-                value={eggMeta.incubation_status}
-                onChange={(e) => setEggMeta((p) => ({ ...p, incubation_status: e.target.value as any }))}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
-              >
-                <option value="unknown">Unknown</option>
-                <option value="incubated">Incubated</option>
-                <option value="not_incubated">Not Incubated</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[var(--text-secondary)]">
-                {lang === 'ar' ? 'يوم التحضين' : 'Incubation Day'}
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={30}
-                placeholder="e.g. 7"
-                value={eggMeta.incubation_day ?? ''}
-                onChange={(e) =>
-                  setEggMeta((p) => ({
-                    ...p,
-                    incubation_day: e.target.value === '' ? null : Number(e.target.value),
-                  }))
-                }
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[var(--text-secondary)]">
-                {lang === 'ar' ? 'التخزين' : 'Storage Condition'}
-              </label>
-              <select
-                value={eggMeta.storage_condition}
-                onChange={(e) => setEggMeta((p) => ({ ...p, storage_condition: e.target.value as any }))}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
-              >
-                <option value="unknown">Unknown</option>
-                <option value="incubator">Incubator</option>
-                <option value="room_temp">Room Temp</option>
-                <option value="refrigerated">Refrigerated</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[var(--text-secondary)]">
-                {lang === 'ar' ? 'لون القشرة' : 'Shell Color'}
-              </label>
-              <select
-                value={eggMeta.shell_color}
-                onChange={(e) => setEggMeta((p) => ({ ...p, shell_color: e.target.value as any }))}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
-              >
-                <option value="unknown">Unknown</option>
-                <option value="white">White</option>
-                <option value="brown">Brown</option>
-                <option value="tinted">Tinted</option>
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Main Studio Grid */}
-      <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-        {/* Left: Input + Dark Analysis Canvas */}
-        <div className="space-y-4">
+      {/* Main Unified Workspace Grid */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.95fr)] items-start">
+        {/* Left: Unified Visual Workspace */}
+        <div className="min-w-0 space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-sm">
           {mode === 'upload' && (
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragActive(true)
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragActive(false)
-                handleFileSelect(e.dataTransfer.files?.[0] ?? null)
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 transition ${
-                dragActive
-                  ? 'border-[var(--accent-amber)] bg-[var(--accent-amber)]/10'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-teal)]/70'
-              }`}
-            >
+            <>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/png,image/jpeg"
+                accept="image/jpeg,image/png,image/jpg"
                 className="hidden"
+                data-testid="upload-file-input"
                 onChange={(e) => handleFileSelect(e.target.files?.[0] ?? null)}
               />
-              <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-elevated)] text-[var(--accent-amber)]">
-                    <Upload className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)]">{t.scan.dropzoneTitle}</div>
-                    <div className="mt-0.5 text-xs text-[var(--text-secondary)]">{t.scan.dropzoneHint}</div>
-                  </div>
-                </div>
 
-                {selectedFile && (
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-elevated)]"
+              {!activeImageSrc ? (
+                <div
+                  data-testid="upload-dropzone"
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDragOver(true)
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setDragOver(false)
+                    handleFileSelect(e.dataTransfer.files?.[0] ?? null)
+                  }}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`flex min-h-[340px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition ${
+                    dragOver
+                      ? 'border-[var(--accent-teal)] bg-[var(--accent-teal)]/10'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-secondary)] hover:border-[var(--accent-teal)]/60'
+                  }`}
+                >
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-teal)]/15 text-[var(--accent-teal)]">
+                    <ImagePlus className="h-6 w-6" />
+                  </div>
+                  <p className="text-sm font-semibold">{t.scan.dropzoneTitle}</p>
+                  <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">{t.scan.dropzoneHint}</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span
+                      dir="ltr"
+                      data-testid="selected-filename"
+                      className="max-w-[240px] truncate font-mono-tech text-[var(--text-secondary)]"
                     >
-                      {t.scan.replace}
-                    </button>
+                      {sanitizeDisplayName(displayName || lastResult?.file_name)}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {lastResult?.detected && (
+                        <button
+                          type="button"
+                          onClick={() => setShowOverlay((v) => !v)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-1 hover:bg-[var(--bg-elevated)]"
+                        >
+                          {showOverlay ? <Eye className="h-3.5 w-3.5 text-[var(--accent-teal)]" /> : <EyeOff className="h-3.5 w-3.5" />}
+                          <span>{showOverlay ? t.scan.overlay : t.scan.original}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 hover:bg-[var(--bg-elevated)]"
+                        title={t.scan.zoomOut}
+                      >
+                        <ZoomOut className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom(1)}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2 py-1 text-[11px] hover:bg-[var(--bg-elevated)]"
+                      >
+                        {Math.round(zoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 hover:bg-[var(--bg-elevated)]"
+                        title={t.scan.zoomIn}
+                      >
+                        <ZoomIn className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFullscreen(true)}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-1.5 hover:bg-[var(--bg-elevated)]"
+                        title={t.scan.fullscreen}
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Unified Image Canvas */}
+                  <div
+                    ref={imageStageRef}
+                    data-testid="image-workspace"
+                    className="relative flex h-[360px] sm:h-[420px] items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#060a10]"
+                  >
+                    <AnimatePresence mode="wait">
+                      <motion.img
+                        key={`img-${inputGen}-${activeImageSrc.slice(-24)}`}
+                        src={activeImageSrc}
+                        alt={displayName || 'Egg preview'}
+                        initial={reduceMotion ? false : { opacity: 0.2, scale: 0.985 }}
+                        animate={{ opacity: 1, scale: zoom }}
+                        exit={reduceMotion ? undefined : { opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        onLoad={(e) => {
+                          const im = e.currentTarget
+                          setImgDims({ w: im.naturalWidth, h: im.naturalHeight })
+                        }}
+                        className="max-h-full max-w-full object-contain select-none"
+                      />
+                    </AnimatePresence>
+
+                    {showOverlay &&
+                      resultGen === inputGen &&
+                      lastResult?.detected &&
+                      lastResult.box_xyxy &&
+                      zoom === 1 && (
+                        <BoundingBoxOverlay
+                          containerRef={imageStageRef}
+                          boxXyxy={lastResult.box_xyxy}
+                          mediaWidth={lastResult.image_width || imgDims.w}
+                          mediaHeight={lastResult.image_height || imgDims.h}
+                          label={lastResult.prediction || (lastResult.classification_status === 'unavailable' ? 'Unclassified' : 'Egg')}
+                          confidence={clfConf}
+                          accentColor={boxAccent}
+                        />
+                      )}
+
+                    {busy && !reduceMotion && (
+                      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                        <div className="h-12 w-full bg-gradient-to-b from-transparent via-[var(--accent-teal)]/35 to-transparent animate-[scanSweep_1.4s_ease-in-out_infinite]" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Action Row */}
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
+                      data-testid="analyze-btn"
+                      disabled={busy || !selectedFile}
+                      onClick={() => selectedFile && runAnalysis(selectedFile, selectedFile.name, 'upload', inputGenRef.current)}
+                      className="inline-flex flex-1 min-w-[180px] items-center justify-center gap-2 rounded-xl bg-[var(--accent-teal)] px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
+                    >
+                      {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                      <span>{busy ? t.scan.analyzing : t.scan.analyzeBtn}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="replace-image-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3.5 py-2.5 text-xs font-semibold hover:bg-[var(--bg-elevated)]"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      <span>{t.scan.replace}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="remove-image-btn"
                       onClick={clearSelection}
-                      className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--semantic-error)] hover:bg-[var(--bg-elevated)]"
-                      aria-label={t.scan.remove}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3.5 py-2.5 text-xs font-semibold text-[var(--semantic-error)] hover:bg-[var(--semantic-error)]/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
+                      <span>{t.scan.remove}</span>
                     </button>
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
+              )}
+            </>
           )}
 
-          {mode === 'snapshot' && (
-            <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[var(--text-primary)]">{t.scan.modes.snapshot}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)]">
-                    {lang === 'ar'
-                      ? 'يعمل في الإضاءة العادية أو الغرفة المظلمة ومع وجود اليد • الضوء الخلفي يحسّن الوضوح'
-                      : 'Works in bright or dark rooms and with hands visible • Transmitted candling light improves clarity'}
-                  </div>
-                </div>
+          {(mode === 'snapshot' || mode === 'live') && (
+            <div className="space-y-3">
+              {/* Camera Controls Top Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-[11px]">
-                    <input
-                      data-testid="show-camera-guide-toggle"
-                      type="checkbox"
-                      checked={showCameraGuide}
-                      onChange={(e) => setShowCameraGuide(e.target.checked)}
-                      className="accent-[var(--accent-amber)]"
-                    />
-                    <span>{lang === 'ar' ? 'إظهار دليل الكاميرا' : 'Show Camera Guide'}</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-[11px]">
-                    <input
-                      type="checkbox"
-                      checked={multiframeMode}
-                      onChange={(e) => setMultiframeMode(e.target.checked)}
-                      className="accent-[var(--accent-teal)]"
-                    />
-                    <span>{lang === 'ar' ? 'تحليل 3 إطارات (اختياري)' : '3-Frame Burst (Optional)'}</span>
-                  </label>
-
                   {!cameraActive ? (
                     <button
                       type="button"
-                      onClick={startCamera}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-3.5 py-2 text-xs font-semibold text-[#080D14]"
+                      data-testid="start-camera-btn"
+                      onClick={() => startCamera()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-teal)] px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:brightness-105"
                     >
                       <Camera className="h-3.5 w-3.5" />
-                      {t.scan.openCamera}
+                      <span>{t.scan.openCamera}</span>
                     </button>
                   ) : (
+                    <button
+                      type="button"
+                      data-testid="stop-camera-btn"
+                      onClick={stopCamera}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--semantic-error)]/50 bg-[var(--semantic-error)]/15 px-3.5 py-2 text-xs font-semibold text-[var(--semantic-error)] hover:bg-[var(--semantic-error)]/25"
+                    >
+                      <VideoOff className="h-3.5 w-3.5" />
+                      <span>{t.scan.stopCamera}</span>
+                    </button>
+                  )}
+
+                  {mode === 'live' && cameraActive && !liveRunning && (
+                    <button
+                      type="button"
+                      data-testid="start-live-btn"
+                      onClick={startLiveAnalysis}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:brightness-105"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{t.scan.startLive}</span>
+                    </button>
+                  )}
+
+                  {mode === 'live' && liveRunning && !livePaused && (
+                    <button
+                      type="button"
+                      data-testid="pause-live-btn"
+                      onClick={pauseLiveAnalysis}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)]"
+                    >
+                      <Pause className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                      <span>{t.scan.pauseLive}</span>
+                    </button>
+                  )}
+
+                  {mode === 'live' && liveRunning && livePaused && (
+                    <button
+                      type="button"
+                      data-testid="resume-live-btn"
+                      onClick={resumeLiveAnalysis}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-teal)] px-3.5 py-2 text-xs font-bold text-slate-950"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{t.scan.resumeLive}</span>
+                    </button>
+                  )}
+
+                  {mode === 'live' && cameraActive && (
+                    <button
+                      type="button"
+                      data-testid="save-live-frame-btn"
+                      onClick={saveLiveFrameToHistory}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)]"
+                    >
+                      <Save className="h-3.5 w-3.5 text-[var(--accent-teal)]" />
+                      <span>{t.scan.saveSnapshot}</span>
+                    </button>
+                  )}
+
+                  {mode === 'snapshot' && cameraActive && (
                     <>
                       <button
                         type="button"
-                        onClick={() => void captureSnapshot()}
-                        disabled={analyzing}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-teal)] px-3.5 py-2 text-xs font-semibold text-[#080D14] disabled:opacity-60"
+                        data-testid="capture-snapshot-btn"
+                        disabled={busy}
+                        onClick={captureSnapshot}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-3.5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
                       >
-                        <ScanSearch className="h-3.5 w-3.5" />
-                        {analyzing ? t.scan.analyzing : t.scan.captureFrame}
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>{t.scan.captureFrame}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={stopCamera}
-                        className="rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium"
+                        disabled={busy}
+                        onClick={captureBurst3}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] disabled:opacity-50"
                       >
-                        {t.scan.stopCamera}
+                        <Layers className="h-3.5 w-3.5 text-[var(--accent-teal)]" />
+                        <span>{lang === 'ar' ? '٣ لقطات' : '3-Frame Burst'}</span>
                       </button>
                     </>
                   )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {cameras.length > 1 && (
+                    <select
+                      aria-label={t.scan.cameraSelect}
+                      value={selectedCameraId}
+                      onChange={(e) => {
+                        setSelectedCameraId(e.target.value)
+                        if (cameraActive) startCamera(e.target.value)
+                      }}
+                      className="max-w-[160px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-xs"
+                    >
+                      {cameras.map((cam, idx) => (
+                        <option key={cam.deviceId || idx} value={cam.deviceId}>
+                          {cam.label || `Camera ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMirrored((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      mirrored
+                        ? 'border-[var(--accent-teal)] bg-[var(--accent-teal)]/15 text-[var(--accent-teal)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <FlipHorizontal2 className="h-3.5 w-3.5" />
+                    <span>{t.scan.mirrorCamera}</span>
+                  </button>
                 </div>
               </div>
 
               {cameraError && (
-                <div className="rounded-xl border border-[var(--semantic-error)]/40 bg-[var(--semantic-error)]/10 p-3 text-xs text-[var(--semantic-error)]">
-                  {cameraError}
+                <div
+                  data-testid="camera-error"
+                  className="flex items-start gap-2 rounded-xl border border-[var(--semantic-error)]/40 bg-[var(--semantic-error)]/10 p-3 text-xs text-[var(--semantic-error)]"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{cameraError}</span>
                 </div>
               )}
 
-              {cameraActive && (
-                <div className="relative overflow-hidden rounded-xl bg-black">
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="max-h-80 w-full object-contain"
-                  />
-                  {/* Optional alignment guide overlay — never restricts capture or modifies frames sent to YOLO */}
-                  {showCameraGuide && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <svg viewBox="0 0 320 240" className="h-full w-full">
-                        <ellipse
-                          cx="160"
-                          cy="120"
-                          rx="54"
-                          ry="74"
-                          fill="none"
-                          stroke="#2DD4BF"
-                          strokeWidth="1.8"
-                          strokeDasharray="6 5"
-                          opacity="0.75"
-                        />
-                      </svg>
+              {/* Video Stage */}
+              <div
+                ref={liveStageRef}
+                data-testid="camera-workspace"
+                className="relative flex h-[360px] sm:h-[420px] items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#060a10]"
+              >
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  data-testid="camera-video"
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget
+                    setVideoDims({ w: v.videoWidth, h: v.videoHeight })
+                  }}
+                  className={`h-full w-full object-contain ${mirrored ? 'scale-x-[-1]' : ''} ${
+                    cameraActive ? 'block' : 'hidden'
+                  }`}
+                />
+
+                {!cameraActive && (
+                  <div className="flex flex-col items-center justify-center p-6 text-center">
+                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+                      <Video className="h-6 w-6" />
                     </div>
+                    <p className="text-sm font-semibold">
+                      {mode === 'live' ? t.scan.modes.live : t.scan.modes.snapshot}
+                    </p>
+                    <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
+                      {mode === 'live' ? t.scan.modes.liveDesc : t.scan.modes.snapshotDesc}
+                    </p>
+                  </div>
+                )}
+
+                {cameraActive && showCameraGuide && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div className="h-44 w-32 rounded-full border border-dashed border-[var(--accent-teal)]/50" />
+                  </div>
+                )}
+
+                {mode === 'live' &&
+                  cameraActive &&
+                  liveResult?.detected &&
+                  liveResult.box_xyxy && (
+                    <BoundingBoxOverlay
+                      containerRef={liveStageRef}
+                      boxXyxy={liveResult.box_xyxy}
+                      mediaWidth={liveResult.image_width || videoDims.w}
+                      mediaHeight={liveResult.image_height || videoDims.h}
+                      label={liveResult.prediction || 'Egg'}
+                      confidence={liveResult.classification_confidence ?? liveResult.confidence}
+                      mirrored={mirrored}
+                      accentColor={boxAccent}
+                    />
                   )}
-                  <div className="pointer-events-none absolute bottom-2 start-2 end-2 flex flex-wrap justify-center gap-1.5 text-[10px]">
-                    <span className="rounded-full bg-black/70 px-2.5 py-0.5 text-slate-200">
-                      {lang === 'ar' ? 'الإضاءة الجيدة والتركيز يحسّنان الدقة' : 'Steady focus & backlight help clarity'}
+
+                {/* Live HUD Badge */}
+                {mode === 'live' && cameraActive && (
+                  <div
+                    dir="ltr"
+                    className="absolute top-3 left-3 flex flex-wrap items-center gap-2 rounded-full bg-slate-950/80 px-3 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-sm"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        liveRunning && !livePaused
+                          ? 'bg-emerald-400 animate-pulse'
+                          : livePaused
+                            ? 'bg-amber-400'
+                            : 'bg-slate-400'
+                      }`}
+                    />
+                    <span>
+                      {liveRunning && !livePaused
+                        ? t.scan.liveActive
+                        : livePaused
+                          ? t.scan.livePaused
+                          : t.scan.livePreviewOnly}
                     </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {mode === 'live' && (
-            <div className="rounded-2xl border border-[var(--semantic-warning)]/40 bg-[var(--bg-surface)] p-5">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--semantic-warning)]" />
-                <div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t.scan.liveUnavailableTitle}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{t.scan.liveUnavailableBody}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setMode('snapshot')}
-                      className="rounded-xl bg-[var(--accent-amber)] px-3.5 py-2 text-xs font-semibold text-[#080D14]"
-                    >
-                      {t.scan.modes.snapshot}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode('upload')}
-                      className="rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-xs font-medium"
-                    >
-                      {t.scan.modes.upload}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Dark Analysis Canvas */}
-          <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[#060A10]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2B3D] bg-[#0B111B] px-4 py-2.5 text-xs text-slate-300">
-              <div className="flex items-center gap-2">
-                {lastResult && (
-                  <div className="inline-flex rounded-lg border border-[#233246] bg-[#111B28] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowOverlay(true)}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                        showOverlay ? 'bg-[#1D2D42] text-[#FFB65C]' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {t.scan.overlay}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowOverlay(false)}
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                        !showOverlay ? 'bg-[#1D2D42] text-[#2DD4BF]' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {t.scan.original}
-                    </button>
+                    {liveFps != null && liveRunning && !livePaused && (
+                      <span className="font-mono-tech text-[var(--accent-teal)]">• {liveFps} FPS</span>
+                    )}
+                    {liveLatencyMs != null && liveRunning && !livePaused && (
+                      <span className="font-mono-tech text-slate-300">• {liveLatencyMs} ms</span>
+                    )}
                   </div>
                 )}
-                {lastResult && (
-                  <span className="font-mono-tech text-[11px] text-slate-400">
-                    {lastResult.image_width}×{lastResult.image_height}px
+              </div>
+
+              {mode === 'snapshot' && activeImageSrc && (
+                <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3 py-2 text-xs">
+                  <span className="truncate font-mono-tech text-[var(--text-secondary)]">
+                    {sanitizeDisplayName(displayName)}
                   </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.max(0.75, +(z - 0.25).toFixed(2)))}
-                  disabled={!activeImageSrc}
-                  className="rounded-lg p-1.5 text-slate-300 hover:bg-[#162333] disabled:opacity-40"
-                >
-                  <ZoomOut className="h-3.5 w-3.5" />
-                </button>
-                <span className="w-11 text-center font-mono-tech text-[11px] tabular-nums">{Math.round(zoom * 100)}%</span>
-                <button
-                  type="button"
-                  onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
-                  disabled={!activeImageSrc}
-                  className="rounded-lg p-1.5 text-slate-300 hover:bg-[#162333] disabled:opacity-40"
-                >
-                  <ZoomIn className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  disabled={!activeImageSrc}
-                  className="rounded-lg px-2 py-1 text-[11px] text-slate-300 hover:bg-[#162333] disabled:opacity-40"
-                >
-                  {t.scan.fitView}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFullscreen((f) => !f)}
-                  disabled={!activeImageSrc}
-                  className="rounded-lg p-1.5 text-slate-300 hover:bg-[#162333] disabled:opacity-40"
-                >
-                  {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="relative flex min-h-[340px] items-center justify-center overflow-auto p-4 sm:min-h-[420px]">
-              {activeImageSrc ? (
-                <div className="relative inline-block overflow-hidden rounded-xl">
-                  <img
-                    src={activeImageSrc}
-                    alt="Egg candling analysis"
-                    style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                    className="max-h-[400px] w-auto rounded-xl object-contain transition-transform duration-150"
-                  />
-                  {analyzing && (
-                    <div className="pointer-events-none absolute inset-0 bg-[#080D14]/45">
-                      <div className="candle-scan-beam h-14 w-full bg-gradient-to-b from-transparent via-[#FFB65C]/45 to-transparent" />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col items-center text-center text-slate-400">
-                  <Eye className="mb-2.5 h-8 w-8 text-slate-500" />
-                  <div className="text-sm font-medium text-slate-300">
-                    {lang === 'ar' ? 'منطقة تحليل الصورة' : 'Image Analysis Canvas'}
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {lang === 'ar' ? 'ارفع صورة أو التقط لقطة لعرض النتيجة هنا' : 'Upload or capture an image to begin analysis'}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCameraGuide((v) => !v)}
+                    className="text-[11px] text-[var(--accent-teal)] hover:underline"
+                  >
+                    {showCameraGuide ? (lang === 'ar' ? 'إخفاء الدليل' : 'Hide guide') : (lang === 'ar' ? 'إظهار الدليل' : 'Show guide')}
+                  </button>
                 </div>
               )}
             </div>
+          )}
 
-            {selectedFile && (
-              <div className="flex items-center justify-between border-t border-[#1E2B3D] bg-[#0B111B] px-4 py-3">
-                <span className="truncate text-xs text-slate-300">{selectedFile.name}</span>
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => void runAnalysis(selectedFile, selectedFile.name, 'upload')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent-amber)] px-4 py-2 text-xs font-semibold text-[#080D14] transition hover:brightness-105 disabled:opacity-60"
+          {/* Optional Single-Egg Metadata */}
+          <div className="border-t border-[var(--border-subtle)] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowMetadata((v) => !v)}
+              className="flex w-full items-center justify-between text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <span>{lang === 'ar' ? 'بيانات البيضة الاختيارية (العمر / المصدر / التخزين)' : 'Optional Egg Metadata (Day / Source / Storage)'}</span>
+              {showMetadata ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+            {showMetadata && (
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                <select
+                  value={eggSource}
+                  onChange={(e) => setEggSource(e.target.value as EggMetadata['egg_source'])}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
                 >
-                  {analyzing ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                      {t.scan.analyzing}
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {t.scan.analyzeBtn}
-                    </>
-                  )}
-                </button>
+                  <option value="unknown">{lang === 'ar' ? 'المصدر: غير محدد' : 'Source: Unknown'}</option>
+                  <option value="hatching_egg">{lang === 'ar' ? 'بيض تفريخ' : 'Hatching Egg'}</option>
+                  <option value="table_egg">{lang === 'ar' ? 'بيض مائدة' : 'Table Egg'}</option>
+                </select>
+                <select
+                  value={incubationStatus}
+                  onChange={(e) => setIncubationStatus(e.target.value as EggMetadata['incubation_status'])}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
+                >
+                  <option value="unknown">{lang === 'ar' ? 'التحضين: غير محدد' : 'Incubation: Unknown'}</option>
+                  <option value="incubated">{lang === 'ar' ? 'محضّنة' : 'Incubated'}</option>
+                  <option value="not_incubated">{lang === 'ar' ? 'غير محضّنة' : 'Not Incubated'}</option>
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={incubationDay}
+                  onChange={(e) => setIncubationDay(e.target.value)}
+                  placeholder={lang === 'ar' ? 'يوم التحضين (0-30)' : 'Incubation day (0-30)'}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
+                />
+                <select
+                  value={storageCondition}
+                  onChange={(e) => setStorageCondition(e.target.value as EggMetadata['storage_condition'])}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
+                >
+                  <option value="unknown">{lang === 'ar' ? 'التخزين: غير محدد' : 'Storage: Unknown'}</option>
+                  <option value="incubator">{lang === 'ar' ? 'حاضنة' : 'Incubator'}</option>
+                  <option value="room_temp">{lang === 'ar' ? 'حرارة الغرفة' : 'Room Temp'}</option>
+                  <option value="refrigerated">{lang === 'ar' ? 'مبردة / ثلاجة' : 'Refrigerated'}</option>
+                </select>
+                <select
+                  value={shellColor}
+                  onChange={(e) => setShellColor(e.target.value as EggMetadata['shell_color'])}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
+                >
+                  <option value="unknown">{lang === 'ar' ? 'لون القشرة: غير محدد' : 'Shell: Unknown'}</option>
+                  <option value="white">{lang === 'ar' ? 'أبيض' : 'White'}</option>
+                  <option value="brown">{lang === 'ar' ? 'بني' : 'Brown'}</option>
+                  <option value="tinted">{lang === 'ar' ? 'ملوّن' : 'Tinted'}</option>
+                </select>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={lang === 'ar' ? 'ملاحظات إضافية' : 'Notes'}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-2.5 py-2"
+                />
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Decision & Analysis Result Panel */}
-        <div className="space-y-4">
-          {!lastResult ? (
-            <div className="flex h-full min-h-[340px] flex-col items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
-              <ScanSearch className="mb-3 h-9 w-9 text-[var(--accent-amber)]" />
-              <div className="text-base font-semibold text-[var(--text-primary)]">
-                {lang === 'ar' ? 'جاهز لفحص البيضة' : 'Ready for Inference'}
-              </div>
-              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--text-secondary)]">
+        {/* Right: Readable Result Panel */}
+        <div className="min-w-0 space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-sm">
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--semantic-error)]/40 bg-[var(--semantic-error)]/10 p-3 text-xs text-[var(--semantic-error)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {!currentResult ? (
+            <div
+              data-testid="empty-result-panel"
+              className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-secondary)]/50 p-8 text-center"
+            >
+              <Activity className="mb-3 h-8 w-8 text-[var(--accent-teal)] opacity-75" />
+              <p className="text-sm font-semibold">
+                {busy ? t.scan.analyzing : (lang === 'ar' ? 'جاهز للتحليل' : 'Ready for Two-Stage Analysis')}
+              </p>
+              <p className="mt-1.5 max-w-xs text-xs text-[var(--text-secondary)]">
                 {lang === 'ar'
-                  ? 'اختر صورة تشميع واضغط «تحليل البيضة» لعرض قرار التطبيق، المخرجات الخام، جودة الصورة، والتفسير العلمي.'
-                  : 'Select a candled egg image and click Analyze Egg to inspect decision status, raw YOLO output, ROI quality metrics, and recommendations.'}
+                  ? 'ارفع صورة أو التقط لقطة أو شغّل الكاميرا المباشرة لعرض ثقة الكشف وثقة التصنيف بشكل منفصل.'
+                  : 'Upload an image, capture a snapshot, or start Live Camera to inspect separate detection and classification confidences.'}
               </p>
             </div>
           ) : (
-            <motion.div
-              key={lastResult.scan_id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
-            >
-              {lastResult.mock && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-[var(--semantic-warning)]/40 bg-[var(--semantic-warning)]/10 p-3 text-xs text-[var(--semantic-warning)]">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{t.scan.mockNotice}</span>
-                </div>
-              )}
-
-              {/* Primary Simplified Result Header */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                    <span>{lastResult.mock ? t.common.mockMode : t.common.realMode}</span>
-                    <span>•</span>
-                    <span>{analysisModeLabel(lastResult.analysis_mode ?? analysisMode, lang)}</span>
-                    {detectedCount > 0 && (
-                      <>
-                        <span>•</span>
-                        <span>
-                          {lang === 'ar' ? `البيض المكتشف: ${detectedCount}` : `Detected eggs: ${detectedCount}`}
-                        </span>
-                      </>
-                    )}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`res-${currentResult.scan_id || 'live'}-${currentResult.detected}-${currentResult.prediction}`}
+                initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduceMotion ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                className="space-y-4"
+                data-testid="result-panel"
+              >
+                {/* Status + Prediction Header */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                      {lang === 'ar' ? 'نتيجة التصنيف (EfficientNet-B0)' : 'Fertility Classification (EfficientNet-B0)'}
+                    </div>
+                    <div
+                      data-testid="prediction-label"
+                      className="mt-1 text-2xl font-bold tracking-tight"
+                    >
+                      {!currentResult.detected
+                        ? t.scan.noEggDetected
+                        : currentResult.classification_status === 'unavailable'
+                          ? t.scan.classificationUnavailable
+                          : currentResult.prediction === 'Fertile'
+                            ? t.scan.fertile
+                            : currentResult.prediction === 'Infertile'
+                              ? t.scan.infertile
+                              : '—'}
+                    </div>
                   </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {lastResult.detected ? (
-                      <span
-                        data-testid="primary-prediction-label"
-                        className="inline-flex items-center rounded-full bg-[var(--bg-elevated)] px-3.5 py-1 text-base font-bold text-[var(--text-primary)] ring-1 ring-[var(--border-subtle)]"
-                      >
-                        {displayPred}
-                      </span>
-                    ) : (
-                      <span className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm font-bold ${badge!.cls}`}>
-                        {badge!.label}
-                      </span>
-                    )}
-                    {lastResult.detected && (
-                      <span data-testid="confidence-level-badge" className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${confBadge.cls}`}>
-                        {confBadge.label}
-                      </span>
-                    )}
-                    {iq && (
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          iq.status === 'good'
-                            ? 'bg-[var(--semantic-success)]/20 text-[var(--semantic-success)]'
-                            : iq.status === 'warning'
-                              ? 'bg-[var(--semantic-warning)]/20 text-[var(--semantic-warning)]'
-                              : 'bg-[var(--semantic-error)]/20 text-[var(--semantic-error)]'
-                        }`}
-                      >
-                        {t.common.quality}: {iq.status}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{lastResult.message}</p>
-                  {lastResult.detected && !lastResult.scientifically_verified && (
-                    <p className="mt-1 text-[11px] text-[var(--semantic-warning)]">
-                      {lang === 'ar'
-                        ? 'توقع مبدئي للموديل — غير مؤكد بيولوجياً بعد.'
-                        : 'Provisional model prediction — not independently biologically verified.'}
-                    </p>
+                  {badge && (
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.cls}`}>
+                      {badge.label}
+                    </span>
                   )}
                 </div>
 
-                {lastResult.detected && displayConf != null && (
-                  <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
-                    <svg className="h-24 w-24 -rotate-90" viewBox="0 0 92 92">
-                      <circle cx="46" cy="46" r={ringRadius} stroke="var(--border-subtle)" strokeWidth="7" fill="none" />
-                      <motion.circle
-                        cx="46"
-                        cy="46"
-                        r={ringRadius}
-                        stroke={badge!.ringColor}
-                        strokeWidth="7"
-                        strokeLinecap="round"
-                        fill="none"
-                        strokeDasharray={ringCirc}
-                        initial={{ strokeDashoffset: ringCirc }}
-                        animate={{ strokeDashoffset: ringDash }}
-                        transition={{ duration: 0.55, ease: 'easeOut' }}
-                      />
-                    </svg>
-                    <div className="absolute text-center">
-                      <div className="text-lg font-bold tabular-nums">{confDisplay}</div>
-                      <div className="text-[10px] text-[var(--text-secondary)]">{t.common.confidence}</div>
-                    </div>
+                {currentResult.mock && (
+                  <div className="rounded-xl border border-[var(--semantic-warning)]/40 bg-[var(--semantic-warning)]/10 p-2.5 text-xs text-[var(--semantic-warning)]">
+                    {t.scan.mockNotice}
                   </div>
                 )}
-              </div>
 
-              {/* Multi-Egg Selector when >1 egg is detected */}
-              {detections.length > 1 && (
-                <div data-testid="multi-egg-selector" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3 text-xs space-y-2">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    {lang === 'ar' ? `تم اكتشاف ${detections.length} بيضات — اختر بيضة:` : `${detections.length} Eggs Detected — Select Egg:`}
+                {currentResult.detected && currentResult.classification_status === 'unavailable' && (
+                  <div className="rounded-xl border border-[var(--semantic-error)]/40 bg-[var(--semantic-error)]/10 p-3 text-xs text-[var(--semantic-error)]">
+                    {t.scan.classificationUnavailableBody}
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {detections.map((d, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedEggIdx(idx)}
-                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                          selectedEggIdx === idx
-                            ? 'bg-[var(--accent-amber)] text-[#080D14]'
-                            : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                        }`}
+                )}
+
+                {/* Two Separate Confidence Bars */}
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3.5">
+                  {/* Classification Confidence */}
+                  <div data-testid="classification-confidence-block">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--text-primary)]">
+                        {t.scan.classificationConfidence}
+                      </span>
+                      <span
+                        data-testid="classification-confidence-value"
+                        className="font-mono-tech font-bold tabular-nums text-[var(--accent-teal)]"
                       >
-                        #{idx + 1} {d.prediction} ({formatPctClean(d.confidence)})
-                      </button>
+                        {clfConf != null ? formatPctClean(clfConf) : '—'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${clfConf != null ? Math.round(clfConf * 100) : 0}%`,
+                          backgroundColor:
+                            currentResult.prediction === 'Fertile' ? 'var(--semantic-success)' : 'var(--accent-amber)',
+                        }}
+                      />
+                    </div>
+                    {clfConf != null && (
+                      <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{clfBadge.label}</div>
+                    )}
+                  </div>
+
+                  {/* Detection Confidence */}
+                  <div data-testid="detection-confidence-block" className="border-t border-[var(--border-subtle)] pt-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--text-secondary)]">
+                        {t.scan.detectionConfidence}
+                      </span>
+                      <span
+                        data-testid="detection-confidence-value"
+                        className="font-mono-tech font-semibold tabular-nums text-[var(--text-primary)]"
+                      >
+                        {detConf != null ? formatPctClean(detConf) : '—'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent-teal)] transition-all duration-300"
+                        style={{ width: `${detConf != null ? Math.round(detConf * 100) : 0}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Image Quality Summary */}
+                {currentResult.image_quality && (
+                  <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] px-3.5 py-2.5 text-xs">
+                    <span className="text-[var(--text-secondary)]">
+                      {lang === 'ar' ? 'جودة الصورة' : 'Image Quality'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      {currentResult.image_quality.status === 'good' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[var(--semantic-success)]" />
+                      ) : (
+                        <AlertTriangle className="h-3.5 w-3.5 text-[var(--semantic-warning)]" />
+                      )}
+                      {currentResult.image_quality.status.toUpperCase()}
+                    </span>
+                  </div>
+                )}
+
+                {/* Concise Summary Message & Scientific Notice */}
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{currentResult.message}</p>
+
+                {currentResult.warning_reasons && currentResult.warning_reasons.length > 0 && (
+                  <div className="space-y-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-3 text-[11px] text-[var(--text-secondary)]">
+                    {currentResult.warning_reasons.slice(0, 3).map((w) => (
+                      <div key={w} className="flex items-start gap-1.5">
+                        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-[var(--semantic-warning)]" />
+                        <span>{translateWarningCode(w, lang)}</span>
+                      </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Multi-frame Stability & Majority Summary */}
-              {lastResult.multiframe && (
-                <div className="rounded-xl border border-[var(--accent-teal)]/35 bg-[var(--accent-teal)]/10 p-3 text-xs">
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>{lang === 'ar' ? 'ملخص الإطارات المتعددة' : 'Multi-Frame Summary'}</span>
-                    <span className="tabular-nums">
-                      {formatPctClean(lastResult.multiframe.agreement_ratio)} ({lastResult.multiframe.frame_count} frames)
-                    </span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    {lastResult.multiframe.stable
-                      ? 'Consistent predictions across frames (stability indicator, not biological proof).'
-                      : lastResult.multiframe.majority_prediction
-                        ? `Frames partially disagreed — provisional majority: ${lastResult.multiframe.majority_prediction}.`
-                        : 'Contradictory frame detections — no clear majority.'}
-                  </div>
-                </div>
-              )}
-
-              {/* Collapsible Image Quality Details & Advisory Recommendations */}
-              {(iq || (lastResult.warning_reasons?.length ?? 0) > 0) && (
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
+                {/* Explain with AI Action */}
+                {lastResult && mode !== 'live' && (
                   <button
                     type="button"
-                    data-testid="quality-details-toggle"
-                    onClick={() => setQualityOpen((o) => !o)}
-                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    data-testid="explain-ai-btn"
+                    onClick={() => explainScanWithAi(lastResult)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-teal)]/40 bg-[var(--accent-teal)]/12 px-4 py-2.5 text-xs font-bold text-[var(--accent-teal)] transition hover:bg-[var(--accent-teal)]/20"
                   >
-                    <span>
-                      {lang === 'ar' ? 'تفاصيل جودة الصورة والملاحظات' : 'Image Quality Details & Advisory Tips'}
-                    </span>
-                    {qualityOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    <Bot className="h-4 w-4" />
+                    <span>{t.scan.explainWithAi}</span>
+                  </button>
+                )}
+
+                {/* Collapsible Technical Details */}
+                <div className="border-t border-[var(--border-subtle)] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowTechnical((v) => !v)}
+                    className="flex w-full items-center justify-between text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <span>{t.scan.technicalDetails}</span>
+                    {showTechnical ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                   </button>
 
-                  {qualityOpen && (
-                    <div data-testid="quality-details-panel" className="space-y-2.5 border-t border-[var(--border-subtle)] p-3 text-xs">
-                      {(lastResult.warning_reasons?.length ?? 0) > 0 && (
-                        <ul data-testid="human-warnings-list" className="list-disc space-y-1 ps-4 text-[11px] text-[var(--text-primary)]">
-                          {lastResult.warning_reasons!.map((w) => (
-                            <li key={w}>{translateWarningCode(w, lang)}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {iq && (
-                        <div className="grid grid-cols-2 gap-2 text-[11px] tabular-nums text-[var(--text-secondary)]">
-                          <div>ROI Overexposed: <strong>{iq.roi_overexposed_fraction != null ? `${(iq.roi_overexposed_fraction * 100).toFixed(1)}%` : '—'}</strong></div>
-                          <div>ROI Saturated: <strong>{iq.roi_saturated_fraction != null ? `${(iq.roi_saturated_fraction * 100).toFixed(1)}%` : '—'}</strong></div>
-                          <div>BG Interference: <strong>{iq.background_interference_fraction != null ? `${(iq.background_interference_fraction * 100).toFixed(1)}%` : '—'}</strong></div>
-                          <div>Egg Coverage: <strong>{iq.bbox_area_ratio != null ? `${(iq.bbox_area_ratio * 100).toFixed(1)}%` : '—'}</strong></div>
-                          <div>ROI Contrast: <strong>{iq.roi_contrast_std ?? iq.contrast_std}</strong></div>
-                          <div>Partial Clipping: <strong>{iq.partial_visibility ? 'Yes' : 'No'}</strong></div>
+                  {showTechnical && (
+                    <div dir="ltr" className="mt-2.5 space-y-1.5 rounded-xl bg-[var(--bg-secondary)] p-3 font-mono-tech text-[11px] text-[var(--text-secondary)]">
+                      <div>Detector: {currentResult.detector_version || currentResult.model_version || '—'}</div>
+                      <div>Classifier: {currentResult.classifier_version || '—'}</div>
+                      <div>
+                        Latency: {currentResult.inference_ms} ms
+                        {currentResult.detector_ms != null ? ` (det ${currentResult.detector_ms} ms` : ''}
+                        {currentResult.classifier_ms != null ? ` + clf ${currentResult.classifier_ms} ms)` : ''}
+                      </div>
+                      {currentResult.classifier_probabilities && (
+                        <div>
+                          Probs:{' '}
+                          {Object.entries(currentResult.classifier_probabilities)
+                            .map(([k, v]) => `${k}=${(v * 100).toFixed(1)}%`)
+                            .join(', ')}
                         </div>
                       )}
+                      {currentResult.box_xyxy && <div>Box XYXY: [{currentResult.box_xyxy.join(', ')}]</div>}
+                      <div>
+                        Dimensions: {currentResult.image_width}×{currentResult.image_height}
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
-
-              {/* Collapsible Technical & Debug Details Accordion */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                <button
-                  type="button"
-                  data-testid="scan-tech-toggle"
-                  onClick={() => setTechOpen((o) => !o)}
-                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <span>{lang === 'ar' ? 'التفاصيل التقنية والقياسات' : 'Technical Details'}</span>
-                  {techOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                </button>
-
-                {techOpen && (
-                  <div data-testid="scan-tech-panel" className="space-y-3 border-t border-[var(--border-subtle)] p-3 text-xs">
-                    {lastResult.detected && (
-                      <div className="flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)] tabular-nums">
-                        <span>Model: <strong className="font-mono-tech text-[var(--text-primary)]">{lastResult.model_version || lastResult.model_identifier || '—'}</strong></span>
-                        <span>Mode: <strong className="font-mono-tech text-[var(--text-primary)]">{lastResult.analysis_mode || analysisMode} ({lastResult.egg_scan_mode || eggScanMode})</strong></span>
-                        <span>Raw Class ID: <strong className="font-mono-tech text-[var(--text-primary)]">{activeDet?.raw_class_id ?? lastResult.raw_class_id}</strong></span>
-                        <span>Serving Label: <strong className="text-[var(--text-primary)]">{displayPred}</strong></span>
-                        <span>Checkpoint Label: <strong className="text-[var(--text-primary)]">{activeDet?.checkpoint_label || lastResult.checkpoint_label || '—'}</strong></span>
-                        <span>Det Thr: <strong className="font-mono-tech">{formatPctClean(lastResult.detection_threshold ?? detectionThreshold)}</strong></span>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-3 gap-2 text-[11px]">
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-[10px] text-[var(--text-secondary)]">{t.common.scanId}</div>
-                        <div className="mt-0.5 truncate font-mono-tech font-semibold">{lastResult.scan_id}</div>
-                      </div>
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-[10px] text-[var(--text-secondary)]">{t.common.latency}</div>
-                        <div className="mt-0.5 font-semibold tabular-nums">{lastResult.inference_ms.toFixed(1)} ms</div>
-                      </div>
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
-                        <div className="text-[10px] text-[var(--text-secondary)]">Sci. Verified</div>
-                        <div className="mt-0.5 flex items-center gap-1 font-semibold">
-                          {lastResult.scientifically_verified ? (
-                            <><CheckCircle2 className="h-3 w-3 text-[var(--semantic-success)]" /> Yes</>
-                          ) : (
-                            'No (Provisional)'
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {(lastResult.secondary_candidates?.length ?? 0) > 0 && (
-                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[11px] text-[var(--text-secondary)]">
-                        <div className="font-semibold text-[var(--text-primary)]">
-                          Secondary Candidates (Excluded by Single Egg Mode — not counted as eggs):
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-2 font-mono-tech">
-                          {lastResult.secondary_candidates!.map((sc, i) => (
-                            <span key={i}>
-                              #{sc.index + 1} {sc.prediction} ({formatPctClean(sc.confidence)})
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {lastResult.debug_telemetry && (
-                      <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 font-mono-tech text-[10px] text-[var(--text-secondary)]">
-                        {JSON.stringify(lastResult.debug_telemetry, null, 2)}
-                      </pre>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Collapsible Scientific Limitations */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]">
-                <button
-                  type="button"
-                  data-testid="limitations-toggle"
-                  onClick={() => setLimitsOpen((o) => !o)}
-                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <span>{lang === 'ar' ? 'الحدود العلمية والتوضيحات' : 'Scientific Limitations'}</span>
-                  {limitsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                </button>
-                {limitsOpen && (
-                  <div className="border-t border-[var(--border-subtle)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                    {lang === 'ar'
-                      ? 'النتيجة تعكس توقع موديل الرؤية الحاسوبية وليست تأكيداً بيولوجياً. التشميع الضوئي قبل اليوم الخامس أو بدون إضاءة خلفية نافذة قد لا يُظهر التراكيب الداخلية بوضوح. تسمية الكلاسات ما زالت بانتظار المراجعة المستقلة من خبير دواجن.'
-                      : 'Predictions are AI detector estimates rather than verified biological diagnoses. Candling before incubation day 5 or without transmitted light limits internal visibility, and biological class labels await independent poultry-expert validation.'}
-                  </div>
-                )}
-              </div>
-
-              {/* Result Actions */}
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void explainScanWithAi(lastResult, detections.length > 1 ? selectedEggIdx : undefined)}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent-teal)] px-4 py-2.5 text-xs font-semibold text-[#080D14] transition hover:brightness-105"
-                >
-                  <Bot className="h-4 w-4" />
-                  {t.common.explainAi}
-                </button>
-                <button
-                  type="button"
-                  onClick={clearSelection}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2.5 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  {t.common.clear}
-                </button>
-                <button
-                  type="button"
-                  onClick={exportJson}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2.5 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {t.common.exportJson}
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWorkspace('history')}
-                className="w-full rounded-xl border border-[var(--border-subtle)] py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              >
-                {t.nav.history} →
-              </button>
-            </motion.div>
+              </motion.div>
+            </AnimatePresence>
           )}
         </div>
       </div>
 
+      {/* Fullscreen Lightbox */}
       {fullscreen && activeImageSrc && (
         <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
           onClick={() => setFullscreen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
         >
-          <img src={activeImageSrc} alt="Fullscreen scan" className="max-h-[90vh] max-w-[92vw] rounded-2xl object-contain" />
+          <button
+            type="button"
+            onClick={() => setFullscreen(false)}
+            className="absolute top-4 right-4 rounded-full bg-slate-800 p-2 text-white hover:bg-slate-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={
+              showOverlay && resultGen === inputGen && lastResult?.annotated_image_b64
+                ? `data:image/jpeg;base64,${lastResult.annotated_image_b64}`
+                : activeImageSrc
+            }
+            alt={displayName}
+            className="max-h-[90vh] max-w-[92vw] object-contain"
+          />
         </div>
       )}
     </div>

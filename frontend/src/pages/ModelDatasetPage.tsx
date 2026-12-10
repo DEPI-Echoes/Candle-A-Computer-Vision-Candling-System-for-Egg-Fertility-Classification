@@ -42,34 +42,54 @@ export const ModelDatasetPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl bg-[var(--bg-secondary)] p-3">
-              <div className="text-[var(--text-secondary)]">Architecture & Run</div>
+              <div className="text-[var(--text-secondary)]">Stage-1 Detector (YOLO)</div>
               <div className="mt-1 font-semibold">
-                {m.architecture || 'YOLOv8n'}
-                {m.train_run_name ? ` (${m.train_run_name})` : ''}
+                {m.detector?.architecture || m.architecture || 'YOLOv8n'}
+                {m.detector?.train_run_name || m.train_run_name ? ` (${m.detector?.train_run_name || m.train_run_name})` : ''}
+              </div>
+              <div dir="ltr" className="mt-1 truncate font-mono-tech text-[10px] text-[var(--text-secondary)]">
+                {m.detector?.weights_path || m.weights_path || 'weights/best.pt'}
               </div>
             </div>
             <div className="rounded-xl bg-[var(--bg-secondary)] p-3">
-              <div className="text-[var(--text-secondary)]">Input / Task</div>
-              <div className="mt-1 font-semibold tabular-nums">{m.input_image_size || 640}×640 • {m.task || 'detect'}</div>
+              <div className="text-[var(--text-secondary)]">Stage-2 Classifier (Fertility)</div>
+              <div className="mt-1 font-semibold">
+                {m.classifier?.architecture || 'EfficientNet-B0'} • {m.classifier?.loaded ? 'Loaded' : 'Unavailable'}
+              </div>
+              <div dir="ltr" className="mt-1 truncate font-mono-tech text-[10px] text-[var(--text-secondary)]">
+                {m.classifier?.weights_path || 'effnet_best.pt'}
+              </div>
             </div>
             <div className="rounded-xl bg-[var(--bg-secondary)] p-3">
-              <div className="text-[var(--text-secondary)]">Epochs / Batch / Optimizer</div>
+              <div className="text-[var(--text-secondary)]">Stage-1 / Stage-2 Inputs</div>
               <div className="mt-1 font-semibold tabular-nums">
-                {tr.train_args?.epochs ?? '—'} cfg (best ep {tr.checkpoint_epoch ?? '—'}) • b={tr.train_args?.batch ?? '—'} • {tr.train_args?.optimizer ?? '—'}
+                {m.input_image_size || 640}×640 det → 224×224 RGB clf
               </div>
             </div>
             <div className="rounded-xl bg-[var(--bg-secondary)] p-3">
-              <div className="text-[var(--text-secondary)]">Checkpoint Date / Size</div>
-              <div className="mt-1 truncate font-mono-tech text-[11px]">
-                {m.checkpoint_date || '—'} • {m.weights_size_bytes ? `${(m.weights_size_bytes / 1e6).toFixed(1)} MB` : '—'}
+              <div className="text-[var(--text-secondary)]">Classifier Classes</div>
+              <div dir="ltr" className="mt-1 font-mono-tech text-[11px] font-semibold text-[var(--accent-teal)]">
+                0=Fertile, 1=Infertile
               </div>
             </div>
           </div>
 
-          {m.weights_sha256 && (
-            <div className="rounded-xl bg-[var(--bg-secondary)] p-3 text-xs">
-              <div className="text-[var(--text-secondary)]">Checkpoint SHA-256</div>
-              <div className="mt-1 break-all font-mono-tech text-[11px] text-[var(--accent-teal)]">{m.weights_sha256}</div>
+          {(m.detector?.weights_sha256 || m.weights_sha256) && (
+            <div className="rounded-xl bg-[var(--bg-secondary)] p-3 text-xs space-y-1.5">
+              <div>
+                <div className="text-[var(--text-secondary)]">Detector SHA-256</div>
+                <div dir="ltr" className="mt-0.5 break-all font-mono-tech text-[11px] text-[var(--accent-teal)]">
+                  {m.detector?.weights_sha256 || m.weights_sha256}
+                </div>
+              </div>
+              {m.classifier?.weights_sha256 && (
+                <div>
+                  <div className="text-[var(--text-secondary)]">Classifier SHA-256</div>
+                  <div dir="ltr" className="mt-0.5 break-all font-mono-tech text-[11px] text-[var(--accent-amber)]">
+                    {m.classifier.weights_sha256}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

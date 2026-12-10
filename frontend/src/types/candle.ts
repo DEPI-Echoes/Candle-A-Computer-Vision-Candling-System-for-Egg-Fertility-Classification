@@ -11,21 +11,7 @@ export type ThemeMode = 'dark' | 'light'
 export type Language = 'en' | 'ar'
 
 export type AnalysisMode = 'flexible' | 'scientific' | 'debug'
-export type EggScanMode = 'single' | 'multiple'
 export type ConfidenceLevel = 'high' | 'moderate' | 'low' | 'none'
-
-export interface EggDetectionItem {
-  index: number
-  raw_class_id: number
-  prediction: 'Fertile' | 'Infertile' | string
-  provisional_prediction?: string | null
-  checkpoint_label?: string | null
-  confidence: number
-  confidence_level?: ConfidenceLevel | string | null
-  box_xyxy?: number[] | null
-  image_quality_status?: string | null
-  image_quality?: ImageQuality | null
-}
 
 export type DecisionStatus =
   | 'fertile_prediction'
@@ -35,6 +21,7 @@ export type DecisionStatus =
   | 'no_egg_detected'
   | 'unsupported_conditions'
   | 'unverified_mapping'
+  | 'classification_unavailable'
 
 export interface EggMetadata {
   egg_source?: 'table_egg' | 'hatching_egg' | 'unknown'
@@ -73,12 +60,19 @@ export interface HealthResponse {
   status: string
   mode: 'mock' | 'model'
   model_loaded: boolean
+  detector_loaded?: boolean
+  classifier_loaded?: boolean
   knowledge_chunks: number
   gemini_key: boolean
   retrieval_mode: string
   dataset_profile_ready: boolean
   weights_sha256?: string | null
   model_version?: string | null
+  detector_version?: string | null
+  classifier_version?: string | null
+  detector_sha256?: string | null
+  classifier_sha256?: string | null
+  classifier_error?: string | null
 }
 
 export interface ImageQuality {
@@ -109,16 +103,28 @@ export interface PredictResponse {
   detected: boolean
   prediction: 'Fertile' | 'Infertile' | null
   confidence: number | null
+  detection_confidence?: number | null
+  classification_confidence?: number | null
+  classifier_class_id?: number | null
+  classifier_probabilities?: Record<string, number> | null
+  classification_status?: string | null
+  classification_error?: string | null
+  detector_version?: string | null
+  detector_sha256?: string | null
+  classifier_version?: string | null
+  classifier_sha256?: string | null
+  detector_ms?: number | null
+  classifier_ms?: number | null
+  input_mode?: string | null
   confidence_level?: ConfidenceLevel | string | null
   analysis_mode?: AnalysisMode | string | null
   image_valid?: boolean
   detection_threshold?: number | null
-  egg_scan_mode?: EggScanMode | string | null
   scientifically_verified?: boolean
   quality_status?: string | null
   quality_warnings?: string[]
-  detections?: EggDetectionItem[]
-  secondary_candidates?: EggDetectionItem[]
+  detections?: Record<string, any>[]
+  secondary_candidates?: Record<string, any>[]
   detected_count?: number
   debug_telemetry?: Record<string, any> | null
   box_xyxy: number[] | null
@@ -155,21 +161,31 @@ export interface ScanRecord extends PredictResponse {
   scan_timestamp: string
   original_image_b64: string
   file_name: string
-  source_mode: 'upload' | 'snapshot' | 'multiframe'
+  source_mode: 'upload' | 'snapshot' | 'live' | 'multiframe'
 }
 
 export interface ScanContext {
   detected: boolean
   prediction?: string | null
   confidence?: number | null
+  detection_confidence?: number | null
+  classification_confidence?: number | null
+  classifier_class_id?: number | null
+  classifier_probabilities?: Record<string, number> | null
+  classification_status?: string | null
+  classification_error?: string | null
+  detector_version?: string | null
+  detector_sha256?: string | null
+  classifier_version?: string | null
+  classifier_sha256?: string | null
+  detector_ms?: number | null
+  classifier_ms?: number | null
+  input_mode?: string | null
   confidence_level?: string | null
   analysis_mode?: string | null
-  egg_scan_mode?: string | null
   scientifically_verified?: boolean | null
   quality_status?: string | null
   quality_warnings?: string[]
-  detections?: EggDetectionItem[]
-  secondary_candidates?: EggDetectionItem[]
   detected_count?: number | null
   scan_id?: string | null
   mock?: boolean | null

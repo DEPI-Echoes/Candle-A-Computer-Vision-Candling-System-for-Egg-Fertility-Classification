@@ -94,27 +94,25 @@ def test_single_egg_mode_vs_multiple_eggs_mode_and_secondary_candidates():
     ]
     raw = _encode_jpg(_bright_clutter_egg_bgr())
 
-    # Single Egg Mode (default): keep top-1 primary detection, preserve secondary > 0.50 candidate
+    # Single-egg-only enforcement: always keep top-1 primary detection, preserve secondary > 0.50 candidate
     single = run_prediction(_ScenarioDetector(two_eggs_and_fp), raw, analysis_mode="flexible")
     assert single["egg_scan_mode"] == "single"
     assert single["detected_count"] == 1
     assert len(single["detections"]) == 1
     assert single["detections"][0]["prediction"] == "Fertile"
     assert len(single["secondary_candidates"]) == 1
-    assert single["secondary_candidates"][0]["prediction"] == "Infertile"
     assert round(float(single["secondary_candidates"][0]["confidence"]), 2) == 0.64
 
-    # Multiple Eggs Mode: keep all qualifying >= 0.50 detections
+    # Even if egg_scan_mode="multiple" is passed by legacy callers, single-egg-only is enforced
     multi = run_prediction(
         _ScenarioDetector(two_eggs_and_fp),
         raw,
         analysis_mode="flexible",
         egg_scan_mode="multiple",
     )
-    assert multi["egg_scan_mode"] == "multiple"
-    assert multi["detected_count"] == 2
-    assert len(multi["detections"]) == 2
-    assert multi["secondary_candidates"] == []
+    assert multi["egg_scan_mode"] == "single"
+    assert multi["detected_count"] == 1
+    assert len(multi["detections"]) == 1
 
     # Presentation & AI assistant scan summary reflect egg_scan_mode + secondary_candidates cleanly
     summary = summarize_scan(single)
@@ -225,9 +223,8 @@ def test_multiframe_single_vs_multiple_egg_mode():
     mf_multi = run_multiframe_prediction(
         det, [frame, frame], analysis_mode="flexible", egg_scan_mode="multiple"
     )
-    assert mf_multi["egg_scan_mode"] == "multiple"
-    assert mf_multi["detected_count"] == 2
-    assert mf_multi["secondary_candidates"] == []
+    assert mf_multi["egg_scan_mode"] == "single"
+    assert mf_multi["detected_count"] == 1
 
 
 def test_api_predict_accepts_single_and_multiple_egg_scan_mode():
@@ -263,6 +260,5 @@ def test_api_predict_accepts_single_and_multiple_egg_scan_mode():
         )
         assert r_multi.status_code == 200
         jm = r_multi.json()
-        assert jm["egg_scan_mode"] == "multiple"
-        assert jm["detected_count"] == 2
-        assert jm["secondary_candidates"] == []
+        assert jm["egg_scan_mode"] == "single"
+        assert jm["detected_count"] == 1

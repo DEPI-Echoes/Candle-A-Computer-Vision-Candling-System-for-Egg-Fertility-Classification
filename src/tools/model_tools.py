@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional, Tuple
 from src.config import CLASS_NAMES as CONFIG_CLASS_NAMES, PROJECT_ROOT
 from src.serving_config import (
     CLASS_NAMES as SERVING_CLASS_NAMES,
+    CLASSIFIER_PATH,
     CONF_THRESHOLD,
     FORCE_MOCK,
     IMG_SIZE,
@@ -128,29 +129,79 @@ def get_checkpoint_metadata(weights_path: Path = WEIGHTS_PATH, refresh: bool = F
     return info
 
 
-def get_model_information(weights_path: Path = WEIGHTS_PATH) -> Dict[str, Any]:
-    """Architecture, serving configuration, version hash, and class mapping comparison."""
+def _inspect_classifier_checkpoint(classifier_path: Path = CLASSIFIER_PATH) -> Dict[str, Any]:
+    """Inspect the Stage-2 EfficientNet-B0 classifier checkpoint safely."""
+    p = Path(classifier_path)
+    if not p.is_file():
+        return {
+            "weights_exists": False,
+            "weights_path": str(p),
+            "loaded": False,
+            "architecture": "EfficientNet-B0",
+            "error": "classifier_weights_missing",
+        }
+
+    stat = p.stat()
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+
+    meta: Dict[str, Any] = {
+        "weights_exists": True,
+        "weights_path": str(p),
+        "weights_size_bytes": stat.st_size,
+        "weights_mtime_iso": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+        "weights_sha256": h.hexdigest(),
+        "loaded": False,
+        "architecture": "EfficientNet-B0",
+        "preprocessing": "5% bbox pad -> BGR2RGB -> Resize(224x224) -> ToTensor -> ImageNet Normalize([0.485,0.456,0.406], [0.229,0.224,0.225])",
+    }
+    try:
+        import torch
+
+        ckpt = torch.load(str(p), map_location="cpu", weights_only=True)
+        classes = [str(c) for c in (ckpt.get("classes") or [])]
+        meta.update(
+            {
+                "loaded": len(classes) >= 2,
+                "classes": classes,
+                "class_mapping": {i: c.capitalize() for i, c in enumerate(classes)},
+                "num_classes": len(classes),
+            }
+        )
+    except Exception as exc:
+        meta["error"] = f"{type(exc).__name__}: {exc}"
+    return meta
+
+
+def get_model_information(
+    weights_path: Path = WEIGHTS_PATH,
+    classifier_path: Path = CLASSIFIER_PATH,
+) -> Dict[str, Any]:
+    """Architecture, serving configuration, version hashes, and class mapping comparison for both stages."""
     ckpt = get_checkpoint_metadata(weights_path)
+    clf = _inspect_classifier_checkpoint(classifier_path)
     embedded_names = ckpt.get("embedded_names", {})
     serving_names = {i: name for i, name in enumerate(SERVING_CLASS_NAMES)}
     aligned = bool(embedded_names) and (embedded_names == serving_names)
     sha = ckpt.get("weights_sha256")
-    model_version = f"{Path(weights_path).name}@{sha[:12]}" if sha else None
+    clf_sha = clf.get("weights_sha256")
+    det_ver = f"{Path(weights_path).name}@{sha[:12]}" if sha else None
+    clf_ver = f"{Path(classifier_path).name}@{clf_sha[:12]}" if clf_sha else None
+    model_version = f"{det_ver}+{clf_ver}" if (det_ver and clf_ver) else det_ver
 
-    if aligned:
-        mapping_note = (
-            f"Active checkpoint embedded names ({embedded_names}) and serving configuration ({serving_names}) are aligned "
-            f"(cls_remap={ckpt.get('cls_remap')}). Historical datasets_clean/data.yaml listed 0='Fertile', 1='Infertile'. "
-            "Independent poultry-expert validation of biological ground-truth labels remains pending."
-        )
-    else:
-        mapping_note = (
-            f"Serving configuration maps {serving_names}, whereas embedded checkpoint names are {embedded_names} "
-            "and historical dataset YAML maps 0='Fertile', 1='Infertile'. Not independently validated by a poultry expert."
-        )
+    mapping_note = (
+        "Two-stage pipeline: Stage-1 YOLO detector (weights/best.pt, train_yolov8n_50ep_v3-2) localizes the egg "
+        "bounding box; Stage-2 EfficientNet-B0 classifier (effnet_best.pt) outputs final fertility class "
+        "(0=Fertile, 1=Infertile from checkpoint metadata). Note: weights/best.pt is the 2-class detector serving "
+        "as Stage-1 localizer (a dedicated 1-class egg-only detector checkpoint is not present in weights/). "
+        "Independent poultry-expert biological validation remains pending."
+    )
 
     return {
-        "architecture": "YOLOv8n (Ultralytics object detector)",
+        "architecture": "Two-Stage: YOLOv8n Egg Detector + EfficientNet-B0 Fertility Classifier",
+        "pipeline_architecture": "Two-Stage: YOLOv8n Egg Detector + EfficientNet-B0 Fertility Classifier",
         "weights_path": str(weights_path),
         "weights_exists": ckpt.get("weights_exists", False),
         "weights_size_bytes": ckpt.get("weights_size_bytes"),
@@ -163,19 +214,47 @@ def get_model_information(weights_path: Path = WEIGHTS_PATH) -> Dict[str, Any]:
         "checkpoint_epoch": ckpt.get("epoch"),
         "ultralytics_version": ckpt.get("ultralytics_version"),
         "task": ckpt.get("task", "detect"),
-        "num_classes": ckpt.get("num_classes", len(SERVING_CLASS_NAMES)),
+        "num_classes": clf.get("num_classes") or ckpt.get("num_classes", len(SERVING_CLASS_NAMES)),
         "input_image_size": IMG_SIZE,
-        "preprocessing": "Stretch-resize to 640x640 RGB (no letterboxing)",
+        "preprocessing": "Stage-1: Stretch-resize 640x640 | Stage-2: 5% padded egg ROI crop resized to 224x224 RGB (ImageNet norm)",
         "confidence_threshold": CONF_THRESHOLD,
         "min_dark_fraction_gate": MIN_DARK_FRAC,
         "force_mock": FORCE_MOCK,
         "embedded_checkpoint_names": embedded_names,
-        "serving_class_names": serving_names,
+        "serving_class_names": clf.get("class_mapping") or serving_names,
         "dataset_config_class_names": {i: name for i, name in enumerate(CONFIG_CLASS_NAMES)},
         "class_mapping_aligned_with_checkpoint": aligned,
         "class_mapping_verified_by_expert": False,
         "class_mapping_note": mapping_note,
         "checkpoint_error": ckpt.get("error"),
+        "detector": {
+            "architecture": "YOLOv8n (Ultralytics object detector)",
+            "weights_path": str(weights_path),
+            "weights_exists": ckpt.get("weights_exists", False),
+            "weights_size_bytes": ckpt.get("weights_size_bytes"),
+            "weights_sha256": sha,
+            "model_version": det_ver,
+            "loaded": ckpt.get("loaded", False),
+            "task": ckpt.get("task", "detect"),
+            "embedded_names": embedded_names,
+            "train_run_name": ckpt.get("train_run_name"),
+            "input_size": f"{IMG_SIZE}x{IMG_SIZE} RGB (stretch-resize)",
+            "dedicated_egg_only_detector": False,
+            "note": "Legacy 2-class YOLOv8n checkpoint acting as Stage-1 egg localizer; its class labels are ignored in final fertility output.",
+        },
+        "classifier": {
+            "architecture": clf.get("architecture", "EfficientNet-B0"),
+            "weights_path": clf.get("weights_path"),
+            "weights_exists": clf.get("weights_exists", False),
+            "weights_size_bytes": clf.get("weights_size_bytes"),
+            "weights_sha256": clf_sha,
+            "model_version": clf_ver,
+            "loaded": clf.get("loaded", False),
+            "classes": clf.get("classes", []),
+            "class_mapping": clf.get("class_mapping", {0: "Fertile", 1: "Infertile"}),
+            "preprocessing": clf.get("preprocessing"),
+            "error": clf.get("error"),
+        },
     }
 
 
@@ -208,9 +287,20 @@ def get_training_configuration(weights_path: Path = WEIGHTS_PATH) -> Dict[str, A
         "training_dataset_provenance_verified": bool(train_args.get("data")),
         "training_data_arg": train_args.get("data"),
         "provenance_note": (
-            "Checkpoint train_args['data'] points to the recorded training YAML path; "
-            "independent confirmation of any dataset label-cleaning updates beyond data/datasets_clean.zip requires the training team's YAML/report."
+            "Detector train_args['data'] points to the recorded YOLO training YAML path. "
+            "Stage-2 EfficientNet-B0 classifier was trained via src/data/training.py (20 epochs, AdamW lr=1e-4, "
+            "CosineAnnealingLR, class-weighted CrossEntropyLoss, 224x224 RGB crops with 5% padding)."
         ),
+        "classifier_training": {
+            "architecture": "EfficientNet-B0 (torchvision, ImageNet pretrained backbone)",
+            "epochs": 20,
+            "batch_size": 32,
+            "optimizer": "AdamW (lr=1e-4, weight_decay=1e-4)",
+            "scheduler": "CosineAnnealingLR (T_max=20)",
+            "loss": "Class-weighted CrossEntropyLoss",
+            "input_size": "224x224 RGB",
+            "source_script": "src/data/training.py",
+        },
     }
 
 
@@ -256,6 +346,18 @@ def get_available_model_metrics(weights_path: Path = WEIGHTS_PATH) -> Dict[str, 
         except Exception:
             historical_ref = None
 
+    classifier_metrics_info = {
+        "architecture": "EfficientNet-B0",
+        "reported_test_accuracy": 0.9336,
+        "independent_artifact_verified": False,
+        "provenance": "Reported in commit 69d1f73 via src/data/evaluate_classifier.py",
+        "note": (
+            "93.36% test accuracy was reported in the classifier integration commit on the cropped test split; "
+            "no saved JSON/CSV evaluation artifact or data/crops/test folder is stored in the repository for independent re-execution. "
+            "Do not confuse classifier test accuracy with detector mAP, per-scan confidence, or biological ground-truth accuracy."
+        ),
+    }
+
     if Path(weights_path) == WEIGHTS_PATH and MODEL_EVAL_REPORT_PATH.is_file():
         try:
             rep = json.loads(MODEL_EVAL_REPORT_PATH.read_text(encoding="utf-8"))
@@ -271,6 +373,7 @@ def get_available_model_metrics(weights_path: Path = WEIGHTS_PATH) -> Dict[str, 
                         "stale_report_detected": False,
                         "checkpoint_val_metrics": ckpt.get("checkpoint_val_metrics") or {},
                         "historical_previous_model": historical_ref,
+                        "classifier_metrics": classifier_metrics_info,
                     }
                 )
                 return out
@@ -291,6 +394,7 @@ def get_available_model_metrics(weights_path: Path = WEIGHTS_PATH) -> Dict[str, 
         "checkpoint_best_fitness": ckpt.get("best_fitness"),
         "checkpoint_val_metrics": ckpt.get("checkpoint_val_metrics") or {},
         "historical_previous_model": historical_ref,
+        "classifier_metrics": classifier_metrics_info,
         "policy": (
             "Matching evaluation report for the active checkpoint SHA-256 is not available yet. "
             "Do not present metrics from an earlier checkpoint as current model performance."
@@ -299,16 +403,16 @@ def get_available_model_metrics(weights_path: Path = WEIGHTS_PATH) -> Dict[str, 
 
 
 def get_model_limitations() -> Dict[str, Any]:
-    """Known technical and domain limitations of the Candle CV model."""
+    """Known technical and domain limitations of the two-stage Candle CV pipeline."""
     return {
-        "supported_task": "Chicken egg fertility detection (Fertile vs Infertile) from RGB candling photos.",
+        "supported_task": "Two-stage single-egg fertility classification: YOLOv8n egg localization + EfficientNet-B0 Fertile/Infertile classification.",
         "limitations": [
-            "Trained only on candled egg images; relies on a dark-background heuristic (MIN_DARK_FRAC=0.10) to reject non-candling scenes.",
-            "Confidence score (0-1) is an uncalibrated detector score, not a guaranteed probability of correctness; <80% is treated as below acceptance threshold.",
+            "Detection confidence (YOLO) measures bounding-box localization certainty, whereas classification confidence (EfficientNet-B0) measures softmax probability over Fertile vs Infertile — neither is guaranteed biological accuracy.",
             "Does not explain pixel-level reasoning (no Grad-CAM or blood-vessel segmentation).",
             "Cannot determine the specific biological cause of infertility or distinguish true infertility from very early embryonic mortality on its own.",
+            "Image quality, lighting glare, and incubation stage (e.g. before day 5) affect interpretability.",
             "Training dataset does not record chicken breed, shell color distribution, or incubation day, and does not verify commercial refrigerated table eggs.",
-            "Biological label mapping awaits independent poultry-expert validation (although active checkpoint and serving config are technically aligned on 0=Infertile, 1=Fertile).",
+            "Biological label mapping awaits independent poultry-expert validation.",
             "Out of scope: freshness grading, shell cracks, dirt, hyperspectral/thermal cameras, veterinary or food-safety advice.",
         ],
     }
